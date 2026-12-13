@@ -32,6 +32,8 @@ public class Outlet {
     public String invoicePrefix = "INV";
     @JsonIgnore public long nextInvoiceNo = 1;
     @JsonIgnore public long nextOrderNo = 1;
+    @JsonIgnore public long nextPoNo = 1;
+    @JsonIgnore public long nextGrnNo = 1;
     @JsonIgnore public long nextKotNo = 1;
     public String receiptHeader;
     public String receiptFooter = "Thank you! Visit again.";

@@ -15,5 +15,8 @@ public enum Perm {
     REPORTS_VIEW,       // sales and financial reports
     MENU_MANAGE,
     STAFF_MANAGE,
-    SETUP_MANAGE        // restaurant, outlets, taxes, tables
+    SETUP_MANAGE,       // restaurant, outlets, taxes, tables
+    INVENTORY_MANAGE,   // ingredients, recipes, stock, wastage, counts, transfers
+    PURCHASE_MANAGE,    // suppliers, purchase orders, goods receipts
+    PURCHASE_APPROVE    // approve purchase orders, record supplier payments
 }

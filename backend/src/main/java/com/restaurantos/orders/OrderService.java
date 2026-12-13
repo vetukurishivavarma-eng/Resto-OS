@@ -1,6 +1,7 @@
 package com.restaurantos.orders;
 
 import com.restaurantos.audit.AuditLog;
+import com.restaurantos.inventory.InventoryService;
 import com.restaurantos.auth.AppUser;
 import com.restaurantos.auth.Ctx;
 import com.restaurantos.billing.BillCalculator;
@@ -54,13 +55,15 @@ public class OrderService {
     private final AppUser.Repo users;
     private final Live.Publisher live;
     private final AuditLog.Audit audit;
+    private final InventoryService inventory;
     private final ZoneId zone;
 
     public OrderService(Order.Repo orders, OrderItem.Repo items, OrderStatusHistory.Repo history, KitchenTicket.Repo tickets,
                         KitchenTicketItem.Repo ticketItems, DiningTable.Repo tables, Outlet.Repo outlets, MenuItem.Repo menuItems,
                         MenuVariant.Repo variants, AddOn.Repo addOns, TaxConfiguration.Repo taxes, Invoice.Repo invoices,
                         Payment.Repo payments, Refund.Repo refunds, AppUser.Repo users, Live.Publisher live, AuditLog.Audit audit,
-                        @Value("${app.timezone}") String zone) {
+                        InventoryService inventory, @Value("${app.timezone}") String zone) {
+        this.inventory = inventory;
         this.orders = orders;
         this.items = items;
         this.history = history;
@@ -290,6 +293,7 @@ public class OrderService {
         if (to == OrderStatus.COMPLETED) o.completedAt = Instant.now();
         orders.save(o);
         record(o, from, to, userId, note);
+        if (to == OrderStatus.COMPLETED) inventory.consumeForOrder(o.tenantId, o.outletId, o.id, userId); // once per order, see uq_consumption_once
     }
 
     public BillCalculator.Totals recalc(Order o) {
