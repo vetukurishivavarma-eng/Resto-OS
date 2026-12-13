@@ -1,0 +1,93 @@
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { BarChart3, BookOpen, ChefHat, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, MonitorSmartphone, Settings, Smartphone, Table2, Users, X } from 'lucide-react'
+import { can, useAuth } from '@/lib/auth'
+import type { Perm } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { LiveIndicator, OfflineBanner, OutletPicker, useLogout } from '@/components/Shell'
+import { Logo } from '../auth/Logo'
+
+const NAV: { to: string; label: string; icon: typeof LayoutDashboard; perm?: Perm; end?: boolean }[] = [
+  { to: '/app', label: 'Overview', icon: LayoutDashboard, perm: 'REPORTS_VIEW', end: true },
+  { to: '/app/orders', label: 'Orders', icon: ClipboardList, perm: 'ORDER_VIEW_ALL' },
+  { to: '/app/menu', label: 'Menu', icon: BookOpen, perm: 'MENU_MANAGE' },
+  { to: '/app/tables', label: 'Tables', icon: Table2, perm: 'SETUP_MANAGE' },
+  { to: '/app/staff', label: 'Staff', icon: Users, perm: 'STAFF_MANAGE' },
+  { to: '/app/reports', label: 'Reports', icon: BarChart3, perm: 'REPORTS_VIEW' },
+  { to: '/app/settings', label: 'Settings', icon: Settings, perm: 'SETUP_MANAGE' },
+]
+const SCREENS = [
+  { to: '/pos', label: 'POS counter', icon: MonitorSmartphone },
+  { to: '/waiter', label: 'Waiter app', icon: Smartphone },
+  { to: '/kds', label: 'Kitchen display', icon: ChefHat },
+]
+
+export function OwnerShell() {
+  const me = useAuth((s) => s.me)!
+  const logout = useLogout()
+  const [open, setOpen] = useState(false)
+  const loc = useLocation()
+  const current = NAV.find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to)))
+
+  const nav = (
+    <nav className="flex h-full flex-col gap-6 p-3">
+      <div className="space-y-3 px-2 pt-2">
+        <Logo />
+        <div>
+          <p className="truncate text-xs font-medium text-ink-3">{me.restaurant.name}</p>
+          <OutletPicker className="mt-1 w-full" />
+        </div>
+      </div>
+      <div className="space-y-0.5">
+        {NAV.filter((n) => !n.perm || can(me, n.perm)).map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.end} onClick={() => setOpen(false)}
+            className={({ isActive }) => cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors', isActive ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:bg-ink/5 hover:text-ink')}>
+            <n.icon className="size-4" />{n.label}
+          </NavLink>
+        ))}
+      </div>
+      <div>
+        <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-ink-3 uppercase">Staff screens</p>
+        <div className="space-y-0.5">
+          {SCREENS.map((n) => (
+            <NavLink key={n.to} to={n.to} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-ink-2 hover:bg-ink/5 hover:text-ink">
+              <n.icon className="size-4" />{n.label}
+            </NavLink>
+          ))}
+        </div>
+      </div>
+      <div className="mt-auto flex items-center gap-2 rounded-lg px-2.5 py-2">
+        <div className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{me.name.slice(0, 1)}</div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{me.name}</p>
+          <p className="text-xs text-ink-3">{me.role === 'OWNER' ? 'Owner' : 'Manager'}</p>
+        </div>
+        <Button variant="ghost" size="iconSm" onClick={logout} aria-label="Log out"><LogOut /></Button>
+      </div>
+    </nav>
+  )
+
+  return (
+    <div className="flex h-full">
+      <aside className="hidden w-60 shrink-0 border-r border-line bg-canvas lg:block">{nav}</aside>
+      {open && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-ink/30" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 bg-canvas shadow-pop">{nav}</aside>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur lg:px-8">
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X /> : <MenuIcon />}</Button>
+          <h1 className="flex-1 text-[15px] font-semibold">{current?.label}</h1>
+          <LiveIndicator />
+        </header>
+        <OfflineBanner />
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8"><Outlet /></div>
+        </main>
+      </div>
+    </div>
+  )
+}

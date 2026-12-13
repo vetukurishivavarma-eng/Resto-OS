@@ -1,0 +1,50 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #F6F4EF;
+  --color-surface: #FFFFFF;
+  --color-subtle: #FAF8F4;
+  --color-line: #E6E1D7;
+  --color-line-strong: #D5CFC2;
+  --color-ink: #1F1E1B;
+  --color-ink-2: #57544C;
+  --color-ink-3: #8A867C;
+
+  --color-brand: #2F6B4F;
+  --color-brand-hover: #275A42;
+  --color-brand-50: #EEF4F0;
+  --color-brand-100: #DAE8DF;
+  --color-brand-700: #1F4B37;
+
+  --color-warn: #A86A12;
+  --color-warn-50: #FBF2E2;
+  --color-danger: #B4423A;
+  --color-danger-50: #FBECEA;
+  --color-info: #2E5E87;
+  --color-info-50: #E9F0F7;
+
+  --shadow-card: 0 1px 2px rgb(31 30 27 / 0.04), 0 1px 1px rgb(31 30 27 / 0.03);
+  --shadow-pop: 0 10px 30px -8px rgb(31 30 27 / 0.18), 0 2px 6px rgb(31 30 27 / 0.06);
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
+
+.num { font-variant-numeric: tabular-nums; }
+
+@media print {
+  body { background: white; }
+  .no-print { display: none !important; }
+}

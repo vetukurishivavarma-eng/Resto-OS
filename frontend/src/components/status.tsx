@@ -1,0 +1,34 @@
+import { Badge, type Tone } from '@/components/ui/misc'
+import type { Order, OrderStatus, OrderType, TicketStatus } from '@/lib/types'
+
+const orderTone: Record<OrderStatus, [Tone, string]> = {
+  CREATED: ['neutral', 'Not sent'],
+  CONFIRMED: ['blue', 'In kitchen'],
+  PREPARING: ['amber', 'Preparing'],
+  READY: ['green', 'Ready'],
+  COMPLETED: ['neutral', 'Completed'],
+  CANCELLED: ['red', 'Cancelled'],
+}
+export const OrderStatusBadge = ({ status }: { status: OrderStatus }) => <Badge tone={orderTone[status][0]} dot>{orderTone[status][1]}</Badge>
+
+const ticketTone: Record<TicketStatus, [Tone, string]> = {
+  NEW: ['blue', 'Sent'],
+  ACCEPTED: ['blue', 'Accepted'],
+  PREPARING: ['amber', 'Cooking'],
+  READY: ['green', 'Ready'],
+  SERVED: ['neutral', 'Served'],
+  CANCELLED: ['red', 'Cancelled'],
+}
+export const KitchenBadge = ({ status }: { status?: TicketStatus }) =>
+  status ? <Badge tone={ticketTone[status][0]}>{ticketTone[status][1]}</Badge> : <Badge>Not sent</Badge>
+
+export function PaymentBadge({ order }: { order: Pick<Order, 'paymentStatus' | 'status'> }) {
+  if (order.status === 'CANCELLED') return null
+  const m = { UNPAID: ['neutral', 'Unpaid'], PARTIAL: ['amber', 'Part paid'], PAID: ['green', 'Paid'], REFUNDED: ['red', 'Refunded'] } as const
+  const [tone, label] = m[order.paymentStatus]
+  return <Badge tone={tone}>{label}</Badge>
+}
+
+export const orderTypeLabel = (t: OrderType) => ({ DINE_IN: 'Dine-in', TAKEAWAY: 'Takeaway', DELIVERY: 'Delivery' })[t]
+
+export const orderWhere = (o: Pick<Order, 'orderType' | 'tableLabel'>) => (o.orderType === 'DINE_IN' ? `Table ${o.tableLabel ?? ''}` : orderTypeLabel(o.orderType))

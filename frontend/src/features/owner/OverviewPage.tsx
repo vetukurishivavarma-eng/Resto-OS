@@ -1,0 +1,129 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ArrowDownRight, ArrowUpRight, Info, PackageOpen } from 'lucide-react'
+import { get } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
+import { money, titleCase } from '@/lib/format'
+import type { Overview } from '@/lib/types'
+import { Card, CardHeader, EmptyState, ErrorState, Skeleton, Stat } from '@/components/ui/misc'
+import { Segmented } from '@/components/ui/form'
+import { cn } from '@/lib/utils'
+
+export function OverviewPage() {
+  const me = useAuth((s) => s.me)!
+  const [scope, setScope] = useState<'outlet' | 'all'>('outlet')
+  const q = useQuery({ queryKey: ['overview', scope], queryFn: () => get<Overview>(`/api/reports/overview?allOutlets=${scope === 'all'}`), refetchInterval: 60_000 })
+
+  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  const d = q.data
+  const delta = d && d.yesterdaySales > 0 ? ((d.todaySales - d.yesterdaySales) / d.yesterdaySales) * 100 : null
+  const multi = me.outlets.length > 1
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Good {greeting()}, {me.name.split(' ')[0]}</h2>
+          <p className="text-sm text-ink-3">Today so far{scope === 'all' ? ', all outlets' : ''}. Figures are from settled bills.</p>
+        </div>
+        {multi && <Segmented value={scope} onChange={setScope} options={[{ value: 'outlet', label: 'This outlet' }, { value: 'all', label: 'All outlets' }]} />}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {!d ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[100px] rounded-xl" />) : <>
+          <Stat label="Today's sales" value={money(d.todaySales)} sub={delta === null ? 'No sales yesterday to compare' : (
+            <span className={cn('inline-flex items-center gap-0.5 font-medium', delta >= 0 ? 'text-brand' : 'text-danger')}>
+              {delta >= 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}{Math.abs(delta).toFixed(0)}% vs yesterday ({money(d.yesterdaySales)})
+            </span>)} />
+          <Stat label="Bills settled" value={d.todayOrders} sub={`${d.runningOrders} running now`} />
+          <Stat label="Average bill" value={money(d.averageOrderValue)} />
+          <Stat label="Discounts given" value={money(d.discountsToday)} sub={d.todaySales > 0 ? `${((d.discountsToday / (d.todaySales + d.discountsToday)) * 100).toFixed(1)}% of sales` : undefined} />
+        </>}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader title="Sales, last 7 days" description="Settled bills including GST" />
+          <div className="h-64 px-2 pb-4">
+            {!d ? <Skeleton className="mx-3 h-56" /> : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={d.trend.map((p) => ({ ...p, label: new Date(p.day + 'T00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' }) }))} margin={{ left: 8, right: 16, top: 8 }}>
+                  <defs>
+                    <linearGradient id="sales" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2F6B4F" stopOpacity={0.18} /><stop offset="1" stopColor="#2F6B4F" stopOpacity={0} /></linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="#E6E1D7" />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#8A867C' }} />
+                  <YAxis tickLine={false} axisLine={false} width={64} tick={{ fontSize: 12, fill: '#8A867C' }} tickFormatter={(v) => (v >= 1000 ? `₹${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `₹${v}`)} />
+                  <Tooltip cursor={{ stroke: '#D5CFC2' }} contentStyle={{ borderRadius: 10, border: '1px solid #E6E1D7', fontSize: 13 }} formatter={(v) => [money(Number(v)), 'Sales']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.orders ?? 0} bills`} />
+                  <Area type="monotone" dataKey="sales" stroke="#2F6B4F" strokeWidth={2} fill="url(#sales)" dot={{ r: 3, fill: '#2F6B4F' }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Top dishes today" description="By quantity sold" />
+          {!d ? <div className="space-y-2 px-5 pb-5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-6" />)}</div> : d.topItems.length === 0 ? (
+            <EmptyState title="No sales yet today" className="py-8" />
+          ) : (
+            <ol className="space-y-3 px-5 pb-5">
+              {d.topItems.map((it, i) => (
+                <li key={it.name} className="text-sm">
+                  <div className="flex justify-between gap-2"><span className="truncate"><span className="num mr-2 text-ink-3">{i + 1}</span>{it.name}</span><span className="num shrink-0 font-medium">{it.quantity}</span></div>
+                  <div className="mt-1 h-1.5 rounded-full bg-ink/5"><div className="h-full rounded-full bg-brand/70" style={{ width: `${(it.quantity / d.topItems[0].quantity) * 100}%` }} /></div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card>
+          <CardHeader title="How guests paid today" />
+          {!d ? <Skeleton className="mx-5 mb-5 h-20" /> : d.paymentMix.length === 0 ? <EmptyState title="No payments yet" className="py-8" /> : (
+            <ul className="space-y-2 px-5 pb-5 text-sm">
+              {d.paymentMix.map((m) => {
+                const total = d.paymentMix.reduce((s, x) => s + x.amount, 0)
+                return (
+                  <li key={m.method} className="flex items-center gap-3">
+                    <span className="w-12 font-medium">{m.method === 'UPI' ? 'UPI' : titleCase(m.method)}</span>
+                    <div className="h-2 flex-1 rounded-full bg-ink/5"><div className="h-full rounded-full bg-brand" style={{ width: `${(m.amount / total) * 100}%` }} /></div>
+                    <span className="num w-24 text-right">{money(m.amount)}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Card>
+
+        {multi && (
+          <Card>
+            <CardHeader title="Outlets today" />
+            {!d ? <Skeleton className="mx-5 mb-5 h-20" /> : (
+              <ul className="divide-y divide-line px-5 pb-3 text-sm">
+                {d.outlets.map((o) => <li key={o.outletId} className="flex justify-between py-2"><span>{o.name}</span><span className="num"><span className="text-ink-3">{o.orders} bills · </span>{money(o.sales)}</span></li>)}
+              </ul>
+            )}
+          </Card>
+        )}
+
+        <Card className={cn(!multi && 'lg:col-span-2')}>
+          <CardHeader title="Food cost, wastage and stock" description="Not tracked yet" />
+          <div className="flex gap-3 px-5 pb-5 text-sm text-ink-2">
+            <PackageOpen className="size-5 shrink-0 text-ink-3" />
+            <p>Estimated food cost, gross contribution, wastage and low-stock alerts need recipes and inventory, which arrive in the next phase. Until then, only sales figures are shown, and we don't estimate profit.</p>
+          </div>
+          <p className="flex items-center gap-1.5 border-t border-line px-5 py-2.5 text-xs text-ink-3"><Info className="size-3.5" />Revenue here is sales incl. GST, not profit.</p>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'
+}

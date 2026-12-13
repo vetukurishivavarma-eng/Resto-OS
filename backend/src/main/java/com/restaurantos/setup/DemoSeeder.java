@@ -137,7 +137,12 @@ public class DemoSeeder implements ApplicationRunner {
             history(ownerAtSecond, menu, secondTables, rnd, 5 + rnd.nextInt(6), now.minus(Duration.ofDays(day)));
         }
         // Today: a few settled bills (timestamped now) plus live tables for the floor and kitchen screens.
-        for (int i = 0; i < 4; i++) settle(ownerAtMain, place(ownerAtMain, menu, null, rnd, OrderType.TAKEAWAY), rnd);
+        for (int i = 0; i < 4; i++) { // cooked, handed over, then paid, so nothing is left on the kitchen screen
+            var id = place(ownerAtMain, menu, null, rnd, OrderType.TAKEAWAY);
+            orders.detail(ownerAtMain, id).tickets().forEach(k -> kitchen.act(ownerAtMain, k.id(), KitchenService.Action.READY));
+            kitchen.serveOrder(ownerAtMain, id);
+            settle(ownerAtMain, id, rnd);
+        }
         var t2 = place(ownerAtMain, menu, mainTables.get(1), rnd, OrderType.DINE_IN);
         var t5 = place(ownerAtMain, menu, mainTables.get(4), rnd, OrderType.DINE_IN);
         orders.detail(ownerAtMain, t5).tickets().forEach(k -> kitchen.act(ownerAtMain, k.id(), KitchenService.Action.START));
