@@ -1,0 +1,9 @@
+# Tests run against a THROWAWAY database (scripts/test-db.sh) which is wiped on every run.
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:55433/restaurantos_test}
+    username: ${TEST_DB_USER:postgres}
+    password: ${TEST_DB_PASSWORD:postgres}
+  flyway.clean-disabled: false
+app:
+  demo-seed: false

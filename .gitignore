@@ -1,0 +1,10 @@
+.pgdata/
+.pgdata.log
+backend/target/
+backend/uploads/
+frontend/node_modules/
+frontend/dist/
+.env
+*.local
+.idea/
+.vscode/
