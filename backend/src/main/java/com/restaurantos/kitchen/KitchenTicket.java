@@ -23,6 +23,8 @@ public class KitchenTicket {
     @Enumerated(EnumType.STRING) public Station station;
     @Enumerated(EnumType.STRING) public Status status = Status.NEW;
     public boolean priority;
+    /** Minutes until this KOT counts as late: its slowest dish's prep time. */
+    public int targetMinutes = 15;
     public Instant createdAt = Instant.now();
     public Instant acceptedAt;
     public Instant startedAt;

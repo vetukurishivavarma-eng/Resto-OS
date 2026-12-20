@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Check, ClipboardPaste, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { post, errorMessage, ApiError } from '@/lib/api'
@@ -9,7 +9,9 @@ import { useAuth } from '@/lib/auth'
 import type { FoodType, Me, Role, Station } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Field, Input, Select, Switch } from '@/components/ui/form'
+import { Field, Input, Select, Switch, Textarea } from '@/components/ui/form'
+import { Dialog } from '@/components/ui/dialog'
+import { parseMenu } from '@/lib/menuImport'
 import { Card, FoodMark } from '@/components/ui/misc'
 import { Logo } from '../auth/Logo'
 
@@ -60,6 +62,9 @@ export function SetupWizard() {
   const [categories, setCategories] = useState<string[]>([])
   const [newCat, setNewCat] = useState('')
   const [items, setItems] = useState<Item[]>([])
+  const [pasting, setPasting] = useState(false)
+  const [pasted, setPasted] = useState('')
+  const parsed = parseMenu(pasted, categories[0] ?? 'Menu')
   const [staff, setStaff] = useState<StaffRow[]>([])
   const [tables, setTables] = useState({ count: '10', prefix: 'T', seats: '4', areaName: 'Main hall' })
 
@@ -114,7 +119,9 @@ export function SetupWizard() {
       })
       setMe(fresh)
       qc.invalidateQueries()
-      toast.success('Your restaurant is ready')
+      toast.success('Your restaurant is ready. Print the QR cards and put one on each table.', {
+        duration: 20_000, action: { label: 'Print table QR cards', onClick: () => window.open('/print-qr', '_blank') },
+      })
       nav('/app', { replace: true })
     } catch (e) {
       toast.error(e instanceof ApiError && e.fields ? Object.values(e.fields)[0] : errorMessage(e))
@@ -224,7 +231,38 @@ export function SetupWizard() {
           )}
 
           {step === 4 && (
-            <Step title="Menu items" sub="Add your best sellers now; sizes, add-ons and photos can be added from the Menu page." action={items.length === 0 && <Button variant="subtle" onClick={useSample}><Sparkles />Use sample menu</Button>}>
+            <Step title="Menu items" sub="Add your best sellers now; sizes, add-ons and photos can be added from the Menu page." action={<div className="flex gap-2">
+              <Button variant="primary" onClick={() => setPasting(true)}><ClipboardPaste />Paste your menu</Button>
+              {items.length === 0 && <Button variant="subtle" onClick={useSample}><Sparkles />Use sample menu</Button>}
+            </div>}>
+              {pasting && (
+                <Dialog open onOpenChange={setPasting} title="Paste your menu" size="lg"
+                  description="Copy the text from your menu PDF, Word file or a WhatsApp message. Lines with a price become dishes; lines without one become categories."
+                  footer={<>
+                    <Button onClick={() => setPasting(false)}>Cancel</Button>
+                    <Button variant="primary" disabled={!parsed.items.length} onClick={() => {
+                      setCategories([...categories, ...parsed.categories.filter((c) => !categories.includes(c))])
+                      setItems([...items.filter((i) => i.name.trim()), ...parsed.items])
+                      setPasting(false); setPasted('')
+                      toast.success(`Added ${parsed.items.length} dishes in ${parsed.categories.length} categories. Check the veg / non-veg marks.`)
+                    }}>Add {parsed.items.length || ''} dishes</Button>
+                  </>}>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Textarea autoFocus rows={14} value={pasted} onChange={(e) => setPasted(e.target.value)} className="num text-xs"
+                      placeholder={'STARTERS\nPaneer Tikka ....... 280\nChicken 65 - Rs. 320\n\nBIRYANI\nVeg Dum Biryani 240'} />
+                    <div className="max-h-80 overflow-y-auto rounded-md border border-line bg-subtle p-3 text-sm">
+                      {parsed.items.length === 0 ? <p className="text-ink-3">The dishes we find show up here.</p> : parsed.categories.map((c) => (
+                        <div key={c} className="mb-3">
+                          <p className="eyebrow text-ink-2">{c}</p>
+                          {parsed.items.filter((i) => i.category === c).map((i, n) => (
+                            <p key={n} className="flex items-center gap-2 py-0.5"><FoodMark type={i.foodType} /><span className="flex-1">{i.name}</span><span className="num">₹{i.price}</span></p>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </Dialog>
+              )}
               <div className="space-y-2">
                 {items.map((it, i) => (
                   <div key={i}>

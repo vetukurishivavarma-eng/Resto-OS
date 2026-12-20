@@ -14,7 +14,9 @@ export const useLiveStatus = create<{ status: LiveStatus; online: boolean; lastE
 const TOPIC_KEYS: Record<string, string[][]> = {
   orders: [['orders'], ['order'], ['floor'], ['overview'], ['day']],
   tables: [['floor']],
-  calls: [['calls'], ['floor']],
+  calls: [['calls'], ['floor'], ['orders']],
+  bookings: [['bookings']],
+  feedback: [['feedback']],
   kitchen: [['kitchen'], ['order']],
   menu: [['menu']],
 }

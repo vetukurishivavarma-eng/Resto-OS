@@ -39,7 +39,7 @@ export function SignupPage() {
       <div className="w-full max-w-sm">
         <Logo className="mb-8" />
         <h1 className="text-2xl font-semibold tracking-tight">Create your restaurant</h1>
-        <p className="mt-1 text-sm text-ink-3">Takes about five minutes. You can change everything later.</p>
+        <p className="mt-1 text-sm text-ink-3">Free for 14 days, no card. Paste your menu, print your table QR cards, and you’re taking orders tonight.</p>
         <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
           <Field label="Restaurant name" error={err.restaurantName?.message}>{(id) => <Input id={id} {...form.register('restaurantName')} aria-invalid={!!err.restaurantName} />}</Field>
           <Field label="Your name" error={err.ownerName?.message}>{(id) => <Input id={id} autoComplete="name" {...form.register('ownerName')} aria-invalid={!!err.ownerName} />}</Field>

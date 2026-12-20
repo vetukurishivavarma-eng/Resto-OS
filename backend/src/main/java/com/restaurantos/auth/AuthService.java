@@ -44,7 +44,7 @@ public class AuthService {
     }
 
     public record OutletRef(UUID id, String name) {}
-    public record RestaurantRef(String name, String restaurantType, String currency, boolean onboardingComplete) {}
+    public record RestaurantRef(String name, String restaurantType, String currency, boolean onboardingComplete, Instant trialEndsAt) {}
     public record Me(UUID id, String name, String username, Role role, Set<Perm> permissions, String kitchenStation,
                      RestaurantRef restaurant, List<OutletRef> outlets) {}
     public record Tokens(String accessToken, String refreshToken, long expiresIn, Me user) {}
@@ -64,6 +64,7 @@ public class AuthService {
         if (users.existsByUsernameIgnoreCase(username.trim())) throw ApiException.conflict("That username is taken");
         var t = new Tenant();
         t.name = restaurantName.trim();
+        t.trialEndsAt = Instant.now().plus(java.time.Duration.ofDays(14));
         tenants.save(t);
         var r = new Restaurant();
         r.tenantId = t.id;
@@ -109,7 +110,8 @@ public class AuthService {
             all = all.filter(o -> mine.contains(o.id));
         }
         return new Me(u.id, u.name, u.username, u.role, u.permissions(), u.kitchenStation,
-                new RestaurantRef(rest.name, rest.restaurantType, rest.currency, rest.onboardingComplete),
+                new RestaurantRef(rest.name, rest.restaurantType, rest.currency, rest.onboardingComplete,
+                        tenants.findById(u.tenantId).map(t -> t.trialEndsAt).orElse(null)),
                 all.map(o -> new OutletRef(o.id, o.name)).toList());
     }
 

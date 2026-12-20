@@ -80,8 +80,9 @@ export function MenuPage() {
                     <p className="flex items-center gap-2 text-sm font-medium"><FoodMark type={i.foodType} />{i.name}</p>
                     <p className="truncate text-xs text-ink-3">
                       {STATIONS.find((s) => s[0] === i.station)?.[1]} · GST {i.taxRatePct}%{i.taxInclusive ? ' incl.' : ''}
-                      {i.variants.length ? ` · ${i.variants.map((v) => v.name).join('/')}` : ''}{i.addOns.length ? ` · ${i.addOns.length} add-ons` : ''}
+                      {i.variants.length ? ` · ${i.variants.map((v) => v.name).join('/')}` : ''}{i.addOns.length ? ` · ${i.addOns.length} add-ons` : ''} · {i.prepMinutes} min
                     </p>
+                    {i.stockLeft != null && <p className={cn('eyebrow mt-0.5', i.stockLeft <= i.lowStockAt ? 'text-danger' : 'text-ok')}>{i.stockLeft} portions left</p>}
                   </button>
                   <span className="num w-24 text-right text-sm font-medium">{i.variants.length ? i.variants.map((v) => money(v.price)).join(' / ') : money(i.price)}</span>
                   <div className="w-28"><Switch checked={i.available} onChange={(v) => toggle.mutate({ id: i.id, available: v })} label={<span className="text-xs text-ink-2">{i.available ? 'Available' : 'Sold out'}</span>} /></div>
@@ -136,6 +137,9 @@ const itemSchema = z.object({
   station: z.enum(['KITCHEN', 'GRILL', 'BEVERAGE', 'DESSERT']),
   taxConfigId: z.string().optional(),
   available: z.boolean(),
+  prepMinutes: z.coerce.number<number>({ message: 'Minutes' }).int().min(1, '1–120').max(120, '1–120'),
+  stockLeft: z.string().regex(/^\d{0,6}$/, 'Whole number, or empty'),
+  lowStockAt: z.coerce.number<number>().int().min(0).max(1000),
   variants: z.array(optionSchema),
   addOns: z.array(optionSchema),
 })
@@ -152,6 +156,7 @@ function ItemEditor({ item, categories, defaultCategory, onClose }: { item?: Men
       categoryId: item?.categoryId ?? defaultCategory ?? '', name: item?.name ?? '', shortCode: item?.shortCode ?? '', description: item?.description ?? '',
       price: item?.price ?? ('' as unknown as number), foodType: item?.foodType ?? 'VEG', station: item?.station ?? 'KITCHEN', taxConfigId: item?.taxConfigId ?? '',
       available: item?.available ?? true, variants: item?.variants ?? [], addOns: item?.addOns ?? [],
+      prepMinutes: item?.prepMinutes ?? 15, stockLeft: item?.stockLeft == null ? '' : String(item.stockLeft), lowStockAt: item?.lowStockAt ?? 5,
     },
   })
   const variants = useFieldArray({ control: form.control, name: 'variants' })
@@ -166,7 +171,7 @@ function ItemEditor({ item, categories, defaultCategory, onClose }: { item?: Men
 
   const save = useMutation({
     mutationFn: async (v: ItemForm) => {
-      const body = { ...v, taxConfigId: v.taxConfigId || null, shortCode: v.shortCode || null, description: v.description || null }
+      const body = { ...v, taxConfigId: v.taxConfigId || null, shortCode: v.shortCode || null, description: v.description || null, stockLeft: v.stockLeft === '' ? null : Number(v.stockLeft) }
       const { id } = item ? await put<{ id: string }>(`/api/menu/items/${item.id}`, body) : await post<{ id: string }>('/api/menu/items', body)
       if (image) {
         const fd = new FormData()
@@ -226,6 +231,11 @@ function ItemEditor({ item, categories, defaultCategory, onClose }: { item?: Men
         <OptionList title="Add-ons" hint="Optional extras, e.g. Extra cheese." fields={addOns.fields} register={(i, f) => form.register(`addOns.${i}.${f}`)}
           onAdd={() => addOns.append({ name: '', price: '' as unknown as number })} onRemove={addOns.remove} errors={err.addOns} />
 
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Kitchen time (min)" error={err.prepMinutes?.message} hint="KOT turns red after this">{(id) => <Input id={id} inputMode="numeric" {...form.register('prepMinutes')} />}</Field>
+          <Field label="Portions left" optional error={err.stockLeft?.message} hint="Counts down with each order; sold out at 0">{(id) => <Input id={id} inputMode="numeric" placeholder="Not counted" {...form.register('stockLeft')} />}</Field>
+          <Field label="Warn when at" hint="Shows “running low”">{(id) => <Input id={id} inputMode="numeric" {...form.register('lowStockAt')} />}</Field>
+        </div>
         <Switch checked={form.watch('available')} onChange={(v) => form.setValue('available', v)} label="Available to order" />
       </form>
     </Dialog>

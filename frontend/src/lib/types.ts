@@ -20,7 +20,7 @@ export interface Me {
   role: Role
   permissions: Perm[]
   kitchenStation?: Station
-  restaurant: { name: string; restaurantType: string; currency: string; onboardingComplete: boolean }
+  restaurant: { name: string; restaurantType: string; currency: string; onboardingComplete: boolean; trialEndsAt?: string }
   outlets: { id: string; name: string }[]
 }
 
@@ -44,6 +44,10 @@ export interface MenuItem {
   sortOrder: number
   variants: Option[]
   addOns: Option[]
+  prepMinutes: number
+  /** Portions left; undefined = not counted. */
+  stockLeft?: number | null
+  lowStockAt: number
 }
 export interface Category { id: string; name: string; sortOrder: number }
 export interface Menu { categories: Category[]; items: MenuItem[] }
@@ -73,6 +77,7 @@ export interface Order {
   orderNo: number
   orderType: OrderType
   channel: Channel
+  source: OrderSource
   platformOrderRef?: string
   commissionPct: number
   tableId?: string
@@ -138,10 +143,14 @@ export interface FloorTable {
   readyTickets: number
   waitingFor?: WaitKind
   waitingSince?: string
+  waiterId?: string
+  waiterName?: string
+  source?: OrderSource
 }
+export type OrderSource = 'STAFF' | 'TABLE_QR' | 'ONLINE'
 export type WaitKind = 'ORDER' | 'FOOD' | 'SERVE' | 'BILL'
 export interface Area { id: string; name: string; sortOrder: number }
-export interface DiningTable { id: string; label: string; seats: number; areaId?: string; sortOrder: number; publicToken: string }
+export interface DiningTable { id: string; label: string; seats: number; areaId?: string; sortOrder: number; publicToken: string; waiterId?: string }
 
 export type CallReason = 'ORDER' | 'HELP' | 'BILL'
 export interface TableCall {
@@ -154,7 +163,22 @@ export interface TableCall {
   arrivedBy?: string
   responseSeconds?: number
 }
-export interface GuestTable { restaurant: string; outlet: string; table: string; seats: number; menu: Menu; call?: TableCall; callLimitSeconds: number }
+export interface GuestLine { name: string; quantity: number; lineTotal: number; sent: boolean }
+export interface GuestTable {
+  restaurant: string; outlet: string; table: string; seats: number; menu: Menu; call?: TableCall; callLimitSeconds: number
+  order?: { orderNo: number; items: GuestLine[]; total: number; balance: number; waitingToConfirm: boolean }
+  upiId?: string
+  feedbackOrderId?: string
+}
+export interface Shop { restaurant: string; outlet: string; address?: string; phone?: string; open: boolean; closedReason?: string; upiId?: string; menu: Menu }
+export interface Tracking { id: string; orderNo: number; status: string; type: OrderType; total: number; upiId?: string; restaurant: string }
+export interface WaiterStat { userId: string; name: string; calls: number; onTime: number; avgSeconds: number }
+export interface Customer { id: string; phone: string; name?: string; birthday?: string; visits: number; totalSpent: number; points: number; firstVisit: string; lastVisit: string }
+export interface FeedbackView { id: string; rating: number; comment?: string; createdAt: string; orderNo: number; tableLabel?: string; customerName?: string; customerPhone?: string }
+export interface FeedbackSummary { average: number; count: number; happy: number; unhappy: number; recent: FeedbackView[] }
+export type ReservationStatus = 'WAITING' | 'NOTIFIED' | 'SEATED' | 'CANCELLED' | 'NO_SHOW'
+export interface Reservation { id: string; kind: 'BOOKING' | 'WAITLIST'; name: string; phone?: string; partySize: number; at?: string; tableId?: string; status: ReservationStatus; notes?: string; createdAt: string; updatedAt: string }
+export interface KitchenSpeed { dishes: { name: string; tickets: number; avgMinutes: number; targetMinutes: number; late: number }[]; hours: { hour: number; tickets: number; avgMinutes: number; late: number }[] }
 
 export interface Ticket {
   id: string
@@ -171,6 +195,7 @@ export interface Ticket {
   orderType: OrderType
   channel: Channel
   platformOrderRef?: string
+  targetMinutes: number
   tableLabel?: string
   orderNotes?: string
   customerName?: string
@@ -195,6 +220,9 @@ export interface Outlet {
   waitFoodMin: number
   waitServeMin: number
   waitBillMin: number
+  upiId?: string
+  onlineOrdering: boolean
+  publicToken: string
   roundOff: boolean
   invoicePrefix: string
   receiptHeader?: string
@@ -211,6 +239,7 @@ export interface Restaurant {
   currency: string
   phone?: string
   email?: string
+  googleReviewUrl?: string
   onboardingComplete: boolean
 }
 export interface Tax { id: string; name: string; ratePct: number; inclusive: boolean; splitCgstSgst: boolean; isDefault: boolean; active: boolean }

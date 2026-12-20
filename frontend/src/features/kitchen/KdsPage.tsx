@@ -14,7 +14,6 @@ import { channelLabel, orderTypeLabel } from '@/components/status'
 const STATIONS: { id: Station | 'ALL'; label: string }[] = [
   { id: 'ALL', label: 'All' }, { id: 'KITCHEN', label: 'Kitchen' }, { id: 'GRILL', label: 'Grill / Tandoor' }, { id: 'BEVERAGE', label: 'Beverage' }, { id: 'DESSERT', label: 'Dessert' },
 ]
-const DELAY_MIN = 15 // ponytail: fixed threshold; make it per-outlet/per-dish once prep times are configured
 
 type Action = 'accept' | 'start' | 'ready' | 'serve' | 'recall'
 
@@ -64,7 +63,7 @@ export function KdsPage() {
     { title: 'Preparing', list: tickets.filter((t) => t.status === 'PREPARING'), tone: 'text-accent' },
     { title: 'Ready', list: tickets.filter((t) => t.status === 'READY'), tone: 'text-[#9DCB8F]' },
   ]
-  const delayed = tickets.filter((t) => t.status !== 'READY' && t.status !== 'SERVED' && minutesSince(t.createdAt, now) >= DELAY_MIN).length
+  const delayed = tickets.filter((t) => t.status !== 'READY' && t.status !== 'SERVED' && minutesSince(t.createdAt, now) >= t.targetMinutes).length
 
   return (
     <div className="flex h-full flex-col bg-[#12110E] text-paper">
@@ -101,7 +100,8 @@ export function KdsPage() {
 
 function TicketCard({ t, now, onAct, busy }: { t: Ticket; now: number; onAct: (a: Action) => void; busy: boolean }) {
   const age = minutesSince(t.createdAt, now)
-  const late = t.status !== 'READY' && age >= DELAY_MIN
+  const late = t.status !== 'READY' && age >= t.targetMinutes
+  const left = t.targetMinutes - age
   const where = t.channel !== 'DIRECT' ? `${channelLabel(t.channel)} ${t.platformOrderRef ?? ''} · pack` : t.orderType === 'DINE_IN' ? `Table ${t.tableLabel}` : `${orderTypeLabel(t.orderType)}${t.customerName ? ` · ${t.customerName}` : ''}`
   return (
     <article className={cn('overflow-hidden rounded-md bg-paper text-ink shadow-lg', late && 'ring-4 ring-danger', t.priority && !late && 'ring-4 ring-accent')}>
@@ -113,8 +113,14 @@ function TicketCard({ t, now, onAct, busy }: { t: Ticket; now: number; onAct: (a
         <div className="text-right">
           {t.priority && <span className="mb-0.5 flex items-center justify-end gap-1 text-xs font-bold text-accent"><Zap className="size-3.5" />RUSH</span>}
           <span className="num text-xl font-bold">{elapsed(t.createdAt, t.status === 'READY' && t.readyAt ? new Date(t.readyAt).getTime() : now)}</span>
+          {t.status !== 'READY' && <span className="num block text-[11px] font-semibold opacity-80">{late ? `${-left} min over ${t.targetMinutes}` : `${left} min left`}</span>}
         </div>
       </header>
+      {t.status !== 'READY' && (
+        <div className="h-1.5 bg-black/10" aria-hidden>
+          <div className={cn('h-full transition-[width] duration-1000', late ? 'bg-danger' : left <= 2 ? 'bg-warn' : 'bg-ok')} style={{ width: `${Math.min(100, (age / t.targetMinutes) * 100)}%` }} />
+        </div>
+      )}
       <ul className="space-y-1.5 px-3 py-3">
         {t.items.map((i, n) => (
           <li key={n} className={cn(i.cancelled && 'text-black/30 line-through')}>

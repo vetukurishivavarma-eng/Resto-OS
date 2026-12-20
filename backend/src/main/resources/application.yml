@@ -28,6 +28,8 @@ app:
   upload-dir: ${UPLOAD_DIR:./uploads}
   cors-origins: ${CORS_ORIGINS:http://localhost:5173}
   demo-seed: ${DEMO_SEED:true}
+  # Key for /api/platform/* (the "Book a demo" leads). Unset = those endpoints answer 404.
+  platform-admin-key: ${PLATFORM_ADMIN_KEY:}
 springdoc:
   swagger-ui.path: /swagger-ui.html
   api-docs.path: /v3/api-docs

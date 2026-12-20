@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Radar, BarChart3, BookOpen, ChefHat, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, MonitorSmartphone, Settings, Smartphone, Table2, Users, X } from 'lucide-react'
+import { Radar, CalendarClock, HeartHandshake, BarChart3, BookOpen, ChefHat, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, MonitorSmartphone, Settings, Smartphone, Table2, Users, X } from 'lucide-react'
 import { can, useAuth } from '@/lib/auth'
 import type { Perm } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -11,7 +11,9 @@ import { Logo } from '../auth/Logo'
 const NAV: { to: string; label: string; icon: typeof LayoutDashboard; perm?: Perm; end?: boolean }[] = [
   { to: '/app', label: 'Live floor', icon: Radar, perm: 'ORDER_TAKE', end: true },
   { to: '/app/overview', label: 'Sales today', icon: LayoutDashboard, perm: 'REPORTS_VIEW' },
+  { to: '/app/bookings', label: 'Bookings', icon: CalendarClock, perm: 'ORDER_TAKE' },
   { to: '/app/orders', label: 'Orders', icon: ClipboardList, perm: 'ORDER_VIEW_ALL' },
+  { to: '/app/guests', label: 'Guests', icon: HeartHandshake, perm: 'REPORTS_VIEW' },
   { to: '/app/menu', label: 'Menu', icon: BookOpen, perm: 'MENU_MANAGE' },
   { to: '/app/tables', label: 'Tables', icon: Table2, perm: 'SETUP_MANAGE' },
   { to: '/app/staff', label: 'Staff', icon: Users, perm: 'STAFF_MANAGE' },
@@ -86,9 +88,22 @@ export function OwnerShell() {
         </header>
         <OfflineBanner />
         <main className="min-h-0 flex-1 overflow-y-auto">
+          <TrialBanner trialEndsAt={me.restaurant.trialEndsAt} />
           <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8"><Outlet /></div>
         </main>
       </div>
+    </div>
+  )
+}
+
+/** Self-service sign-ups run on a 14-day trial; shown to the owner until it's converted. */
+function TrialBanner({ trialEndsAt }: { trialEndsAt?: string }) {
+  if (!trialEndsAt) return null
+  const days = Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / 86_400_000)
+  return (
+    <div className={cn('flex flex-wrap items-center justify-center gap-x-3 px-4 py-2 text-center text-sm', days <= 3 ? 'bg-danger text-white' : 'bg-accent text-ink')}>
+      <span className="font-semibold">{days > 0 ? `Free trial: ${days} day${days === 1 ? '' : 's'} left` : 'Your free trial has ended'}</span>
+      <a href="/#demo" className="underline underline-offset-4">Talk to us to keep going</a>
     </div>
   )
 }

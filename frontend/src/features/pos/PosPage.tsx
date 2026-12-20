@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChefHat, Minus, Plus, Search, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { post, errorMessage, ApiError } from '@/lib/api'
+import { get, post, errorMessage, ApiError } from '@/lib/api'
 import { can, useAuth } from '@/lib/auth'
 import { money } from '@/lib/format'
 import { previewBill } from '@/lib/bill'
 import { cartPreviewLines, lineDetail, needsOptions, toLineReq, unitPrice, type CartLine } from '@/lib/cart'
 import { useCurrentOutlet, useFloor, useMenu, useOpenOrders } from '@/lib/queries'
-import type { Channel, MenuItem, Order, OrderType } from '@/lib/types'
+import type { Channel, Customer, MenuItem, Order, OrderType } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -264,6 +264,7 @@ function Cart({ onEdit, onDone }: { onEdit: (l: CartLine) => void; onDone?: () =
                 <Input placeholder="Customer name" value={cart.customerName} onChange={(e) => cart.set({ customerName: e.target.value })} />
                 <Input placeholder="Phone" inputMode="tel" value={cart.customerPhone} onChange={(e) => cart.set({ customerPhone: e.target.value })} />
               </div>
+              <RegularChip phone={cart.customerPhone} onName={(n) => !cart.customerName && cart.set({ customerName: n })} />
               </>
             )}
           </>
@@ -388,5 +389,23 @@ function Running({ orders, loading, error, onAddItems }: { orders?: Order[]; loa
         </aside>
       )}
     </div>
+  )
+}
+
+/** Loyalty at the till: shows a returning guest's visits and points as soon as the phone is typed. */
+function RegularChip({ phone, onName }: { phone: string; onName: (n: string) => void }) {
+  const digits = phone.replace(/\D/g, '')
+  const q = useQuery({
+    queryKey: ['regular', digits.slice(-10)], enabled: digits.length >= 10, staleTime: 60_000,
+    queryFn: async () => (await get<Customer | undefined>(`/api/customers/lookup?phone=${digits}`)) ?? null,
+  })
+  const c = q.data
+  useEffect(() => { if (c?.name) onName(c.name) }, [c?.name]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!c) return digits.length >= 10 && q.isSuccess ? <p className="text-xs text-ink-3">New guest: this bill starts their loyalty card.</p> : null
+  const free = (c.visits + 1) % 5 === 0
+  return (
+    <p className={cn('rise-in rounded-sm px-2.5 py-1.5 text-xs font-medium', free ? 'bg-ok text-white' : 'bg-brand-50 text-ink')}>
+      {free ? `Visit #${c.visits + 1}: this one's free (up to ₹500)` : `Regular · ${c.visits} visits · ${c.points} points (₹${c.points} off if they want it)`}
+    </p>
   )
 }

@@ -84,9 +84,79 @@ public class DemoSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (!enabled || users.existsByUsernameIgnoreCase("demo.owner")) return;
-        tx.executeWithoutResult(s -> seed());
-        log.info("Demo restaurant created. Log in as demo.owner / demo.cashier / demo.waiter / demo.kitchen / demo.manager, password {}", PASSWORD);
+        if (!enabled) return;
+        if (!users.existsByUsernameIgnoreCase("demo.owner")) {
+            tx.executeWithoutResult(s -> seed());
+            log.info("Demo restaurant created. Log in as demo.owner / demo.cashier / demo.waiter / demo.kitchen / demo.manager, password {}", PASSWORD);
+        }
+        // Also runs once on demos seeded before these features existed.
+        UUID demo = users.findByUsernameIgnoreCase("demo.owner").map(u -> u.tenantId).orElseThrow();
+        if (!users.existsByUsernameIgnoreCase("demo.waiter2")) tx.executeWithoutResult(s -> growthExtras(demo));
+    }
+
+    /** Data for the guest-facing features: regulars, feedback, waiter sections, call history, bookings, portions, online ordering. */
+    private void growthExtras(UUID tenant) {
+        UUID w1 = users.findByUsernameIgnoreCase("demo.waiter").orElseThrow().id;
+        UUID main = jdbc.queryForObject("select outlet_id from user_outlet where user_id = ? limit 1", UUID.class, w1); // Banjara Hills
+        Tenant t = tenants.findById(tenant).orElseThrow();
+        AppUser w2 = user(t, "Demo Waiter 2", "demo.waiter2", Role.WAITER, null, outlets.findById(main).orElseThrow());
+
+        jdbc.update("update outlet set online_ordering = true, upi_id = 'spiceroute@demo' where tenant_id = ?", tenant);
+        jdbc.update("update menu_item set prep_minutes = case station when 'BEVERAGE' then 5 when 'DESSERT' then 8 when 'GRILL' then 18 else 14 end where tenant_id = ?", tenant);
+        jdbc.update("update menu_item set stock_left = 4, low_stock_at = 5 where id = (select id from menu_item where tenant_id = ? and station = 'KITCHEN' order by sort_order, name offset 2 limit 1)", tenant);
+        jdbc.update("update menu_item set stock_left = 11, low_stock_at = 5 where id = (select id from menu_item where tenant_id = ? and station = 'GRILL' order by sort_order, name limit 1)", tenant);
+        // sections: indoor tables to waiter 1, terrace to waiter 2
+        jdbc.update("update dining_table set waiter_id = ? where outlet_id = ? and label like 'T%'", w1, main);
+        jdbc.update("update dining_table set waiter_id = ? where outlet_id = ? and label like 'R%'", w2.id, main);
+
+        Random rnd = new Random(7);
+        // Regulars: a pool of phones spread over past paid dine-in/takeaway bills.
+        var past = jdbc.queryForList("select id, total, completed_at from orders where tenant_id = ? and status = 'COMPLETED' and channel = 'DIRECT' and completed_at < now() - interval '12 hours' order by completed_at", tenant);
+        for (var row : past) {
+            if (rnd.nextInt(10) >= 6) continue;
+            int n = 1 + (int) Math.floor(Math.pow(rnd.nextDouble(), 2) * 24); // a few very regular guests, a long tail
+            String phone = "90000000" + String.format("%02d", n);
+            UUID order = (UUID) row.get("id");
+            jdbc.update("update orders set customer_phone = ?, customer_name = ? where id = ?", phone, "Regular " + String.format("%02d", n), order);
+            jdbc.update("""
+                    insert into customer(id, tenant_id, phone, name, visits, total_spent, points, first_visit, last_visit)
+                    values (gen_random_uuid(), ?, ?, ?, 1, ?, floor(?::numeric / 100), ?, ?)
+                    on conflict (tenant_id, phone) do update set visits = customer.visits + 1, total_spent = customer.total_spent + excluded.total_spent,
+                      points = customer.points + excluded.points, last_visit = greatest(customer.last_visit, excluded.last_visit)""",
+                    tenant, phone, "Regular " + String.format("%02d", n), row.get("total"), row.get("total"), row.get("completed_at"), row.get("completed_at"));
+            jdbc.update("insert into customer_visit(order_id, customer_id) select ?, id from customer where tenant_id = ? and phone = ?", order, tenant, phone);
+        }
+        jdbc.update("update customer set birthday = (current_date + 3) - interval '31 years' where tenant_id = ? and phone = '9000000001'", tenant);
+        jdbc.update("update customer set birthday = (current_date + 5) - interval '27 years' where tenant_id = ? and phone = '9000000004'", tenant);
+
+        // Feedback on about a third of past dine-in bills; mostly happy, a few that need the owner's attention.
+        String[] good = {"Biryani was spot on", "Quick service", null, null, "Loved the kebabs", null};
+        String[] bad = {"Waited too long for the bill", "Starter came cold", "Table was not cleaned on time"};
+        for (var row : jdbc.queryForList("select id, outlet_id, completed_at from orders where tenant_id = ? and status = 'COMPLETED' and order_type = 'DINE_IN'", tenant)) {
+            if (rnd.nextInt(3) != 0) continue;
+            int rating = rnd.nextInt(10) < 8 ? 4 + rnd.nextInt(2) : 2 + rnd.nextInt(2);
+            String comment = rating >= 4 ? good[rnd.nextInt(good.length)] : bad[rnd.nextInt(bad.length)];
+            jdbc.update("insert into feedback(id, tenant_id, outlet_id, order_id, rating, comment, created_at) values (gen_random_uuid(), ?, ?, ?, ?, ?, ?::timestamptz + interval '3 minutes')",
+                    tenant, row.get("outlet_id"), row.get("id"), rating, comment, row.get("completed_at"));
+        }
+
+        // Waiter calls answered over the past week, for the response leaderboard.
+        for (var row : jdbc.queryForList("select o.id, o.outlet_id, o.table_id, o.created_at, t.waiter_id from orders o join dining_table t on t.id = o.table_id where o.tenant_id = ? and o.status = 'COMPLETED' and o.created_at < now() - interval '12 hours'", tenant)) {
+            UUID by = row.get("waiter_id") != null ? (UUID) row.get("waiter_id") : w1;
+            int secs = by.equals(w1) ? 25 + rnd.nextInt(110) : 40 + rnd.nextInt(170);
+            jdbc.update("""
+                    insert into table_call(id, tenant_id, outlet_id, table_id, reason, created_at, arrived_at, arrived_by, response_seconds)
+                    values (gen_random_uuid(), ?, ?, ?, 'ORDER', ?::timestamptz - interval '2 minutes', ?::timestamptz - interval '2 minutes' + make_interval(secs => ?), ?, ?)""",
+                    tenant, row.get("outlet_id"), row.get("table_id"), row.get("created_at"), row.get("created_at"), secs, by, secs);
+        }
+
+        // Tonight's bookings and the waitlist.
+        String day = "((now() at time zone 'Asia/Kolkata')::date";
+        jdbc.update("insert into reservation(id, tenant_id, outlet_id, kind, name, phone, party_size, at, notes) values " +
+                "(gen_random_uuid(), ?, ?, 'BOOKING', 'Booking: birthday', '9000000101', 6, " + day + " + time '20:00') at time zone 'Asia/Kolkata', 'Cake at 9'), " +
+                "(gen_random_uuid(), ?, ?, 'BOOKING', 'Booking: office team', '9000000102', 4, " + day + " + time '21:00') at time zone 'Asia/Kolkata', null), " +
+                "(gen_random_uuid(), ?, ?, 'WAITLIST', 'Walk-in couple', '9000000103', 2, null, null)",
+                tenant, main, tenant, main, tenant, main);
     }
 
     record Dish(UUID id, BigDecimal price, List<UUID> variants, List<UUID> addOns) {}

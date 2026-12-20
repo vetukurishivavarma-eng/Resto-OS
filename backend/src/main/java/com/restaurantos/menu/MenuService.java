@@ -35,13 +35,14 @@ public class MenuService {
     public record ItemReq(@NotNull UUID categoryId, @NotBlank @Size(max = 120) String name, @Size(max = 10) String shortCode,
                           @Size(max = 400) String description, @NotNull @PositiveOrZero @Digits(integer = 8, fraction = 2) BigDecimal price,
                           FoodType foodType, Station station, UUID taxConfigId, Boolean available, Integer sortOrder,
-                          List<@Valid OptionReq> variants, List<@Valid OptionReq> addOns) {}
+                          List<@Valid OptionReq> variants, List<@Valid OptionReq> addOns, @Min(1) @Max(120) Integer prepMinutes,
+                          @Min(0) @Max(100000) Integer stockLeft, @Min(0) @Max(1000) Integer lowStockAt) {}
 
     public record Option(UUID id, String name, BigDecimal price) {}
 
     public record ItemView(UUID id, UUID categoryId, String name, String shortCode, String description, BigDecimal price,
                            FoodType foodType, Station station, UUID taxConfigId, BigDecimal taxRatePct, boolean taxInclusive,
-                           String imageUrl, boolean available, int sortOrder, List<Option> variants, List<Option> addOns) {}
+                           String imageUrl, boolean available, int sortOrder, List<Option> variants, List<Option> addOns, int prepMinutes, Integer stockLeft, int lowStockAt) {}
 
     public record CategoryView(UUID id, String name, int sortOrder) {}
 
@@ -64,7 +65,7 @@ public class MenuService {
                             tax == null ? BigDecimal.ZERO : tax.ratePct, tax != null && tax.inclusive,
                             i.imagePath == null ? null : "/uploads/" + i.imagePath, i.available, i.sortOrder,
                             vByItem.getOrDefault(i.id, List.of()).stream().map(v -> new Option(v.id, v.name, v.price)).toList(),
-                            aByItem.getOrDefault(i.id, List.of()).stream().map(a -> new Option(a.id, a.name, a.price)).toList());
+                            aByItem.getOrDefault(i.id, List.of()).stream().map(a -> new Option(a.id, a.name, a.price)).toList(), i.prepMinutes, i.stockLeft, i.lowStockAt);
                 }).toList());
     }
 
@@ -102,6 +103,10 @@ public class MenuService {
         i.taxConfigId = r.taxConfigId();
         if (r.available() != null) i.available = r.available();
         if (r.sortOrder() != null) i.sortOrder = r.sortOrder();
+        if (r.prepMinutes() != null) i.prepMinutes = r.prepMinutes();
+        i.stockLeft = r.stockLeft();  // null clears the count
+        if (r.lowStockAt() != null) i.lowStockAt = r.lowStockAt();
+        if (i.stockLeft != null && i.stockLeft > 0 && r.available() == null) i.available = true;
         items.save(i);
         syncOptions(i.id, r.variants(), variants.findByItemIdOrderBySortOrder(i.id), MenuVariant::new, v -> v.id,
                 (v, o, n) -> { v.itemId = i.id; v.name = o.name().trim(); v.price = o.price(); v.sortOrder = n; }, variants);

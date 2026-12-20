@@ -25,6 +25,11 @@ public class MenuItem {
     public UUID taxConfigId;
     public String imagePath;
     public boolean available = true;
+    /** Minutes the kitchen should need; a KOT is late after its slowest dish's time. */
+    public int prepMinutes = 15;
+    /** Portions left today; null = not counted. Each KOT takes portions off; at 0 the dish is sold out. */
+    public Integer stockLeft;
+    public int lowStockAt = 5;
     public boolean active = true;
     public int sortOrder;
     public Instant createdAt = Instant.now();

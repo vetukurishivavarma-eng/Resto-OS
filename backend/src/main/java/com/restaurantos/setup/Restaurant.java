@@ -20,6 +20,8 @@ public class Restaurant {
     public String currency = "INR";
     public String phone;
     public String email;
+    /** Where happy guests are sent to leave a review (Google Maps "write a review" link). */
+    public String googleReviewUrl;
     public boolean onboardingComplete;
     public Instant createdAt = Instant.now();
     public Instant updatedAt = Instant.now();

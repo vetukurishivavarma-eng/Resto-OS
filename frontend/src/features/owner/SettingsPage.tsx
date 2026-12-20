@@ -50,6 +50,9 @@ function RestaurantForm() {
         <Field label="FSSAI licence" optional>{(id) => <Input id={id} value={f.fssaiNo ?? ''} onChange={set('fssaiNo')} />}</Field>
         <Field label="Phone" optional>{(id) => <Input id={id} value={f.phone ?? ''} onChange={set('phone')} />}</Field>
         <Field label="Email" optional>{(id) => <Input id={id} type="email" value={f.email ?? ''} onChange={set('email')} />}</Field>
+        <Field label="Google review link" optional className="sm:col-span-2" hint="Guests who rate 4–5 stars after the bill are asked to post here. Low ratings only come to you. Google Maps → your business → Share review link.">
+          {(id) => <Input id={id} value={f.googleReviewUrl ?? ''} onChange={set('googleReviewUrl')} placeholder="https://g.page/r/…/review" />}
+        </Field>
       </div>
       <div className="flex justify-end border-t border-line bg-subtle px-5 py-3"><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save changes</Button></div>
     </Card>
@@ -83,14 +86,29 @@ function OutletForm({ outlet, onSave, saving }: { outlet?: Outlet; onSave: (o: P
             ))}
           </div>
         </div>
+        <Field label="UPI ID" optional hint="Guests pay the bill from their own UPI app, from the table QR or the online order page.">{(id) => <Input id={id} value={f.upiId ?? ''} onChange={set('upiId')} placeholder="yourshop@okicici" />}</Field>
+        <div className="flex flex-col justify-end gap-2 pb-2">
+          <Switch checked={!!f.onlineOrdering} onChange={(v) => setF({ ...f, onlineOrdering: v })} label="Take orders on your own page (no commission)" />
+          {outlet?.onlineOrdering && <OnlineLink token={outlet.publicToken} />}
+        </div>
         <div className="flex items-end pb-2"><Switch checked={!!f.roundOff} onChange={(v) => setF({ ...f, roundOff: v })} label="Round bills to the nearest rupee" /></div>
         <Field label="Receipt header" optional className="sm:col-span-2">{(id) => <Input id={id} value={f.receiptHeader ?? ''} onChange={set('receiptHeader')} placeholder="e.g. Pure veg · Since 1998" />}</Field>
         <Field label="Receipt footer" optional className="sm:col-span-2">{(id) => <Textarea id={id} rows={2} className="min-h-12" value={f.receiptFooter ?? ''} onChange={set('receiptFooter')} />}</Field>
       </div>
       <div className="flex justify-end border-t border-line bg-subtle px-5 py-3">
-        <Button variant="primary" loading={saving} disabled={!f.name?.trim()} onClick={() => onSave({ ...f, serviceChargePct: Number(f.serviceChargePct) || 0, swiggyCommissionPct: Number(f.swiggyCommissionPct) || 0, zomatoCommissionPct: Number(f.zomatoCommissionPct) || 0, waitCallMin: mins(f.waitCallMin, 2), waitOrderMin: mins(f.waitOrderMin, 2), waitFoodMin: mins(f.waitFoodMin, 20), waitServeMin: mins(f.waitServeMin, 2), waitBillMin: mins(f.waitBillMin, 5), stateCode: f.stateCode || undefined, gstin: f.gstin || undefined, opensAt: f.opensAt || undefined, closesAt: f.closesAt || undefined })}>Save outlet</Button>
+        <Button variant="primary" loading={saving} disabled={!f.name?.trim()} onClick={() => onSave({ ...f, serviceChargePct: Number(f.serviceChargePct) || 0, swiggyCommissionPct: Number(f.swiggyCommissionPct) || 0, zomatoCommissionPct: Number(f.zomatoCommissionPct) || 0, waitCallMin: mins(f.waitCallMin, 2), waitOrderMin: mins(f.waitOrderMin, 2), waitFoodMin: mins(f.waitFoodMin, 20), waitServeMin: mins(f.waitServeMin, 2), waitBillMin: mins(f.waitBillMin, 5), upiId: f.upiId ?? '', stateCode: f.stateCode || undefined, gstin: f.gstin || undefined, opensAt: f.opensAt || undefined, closesAt: f.closesAt || undefined })}>Save outlet</Button>
       </div>
     </>
+  )
+}
+
+function OnlineLink({ token }: { token: string }) {
+  const url = `${location.origin}/o/${token}`
+  return (
+    <p className="flex items-center gap-2 text-xs">
+      <a href={url} target="_blank" rel="noreferrer" className="truncate font-medium underline decoration-accent decoration-2 underline-offset-2">{url.replace(/^https?:\/\//, '')}</a>
+      <button className="shrink-0 rounded-sm border border-line-strong px-2 py-0.5" onClick={() => { navigator.clipboard.writeText(url); toast.success('Link copied. Put it on Instagram, Google and WhatsApp.') }}>Copy</button>
+    </p>
   )
 }
 
