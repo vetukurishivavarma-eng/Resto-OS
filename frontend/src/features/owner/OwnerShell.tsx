@@ -33,54 +33,54 @@ export function OwnerShell() {
   const nav = (
     <nav className="flex h-full flex-col gap-6 p-3">
       <div className="space-y-3 px-2 pt-2">
-        <Logo />
-        <div>
-          <p className="truncate text-xs font-medium text-ink-3">{me.restaurant.name}</p>
-          <OutletPicker className="mt-1 w-full" />
+        <Logo light />
+        <div className="rounded-md border border-white/10 bg-white/[0.04] p-2.5">
+          <p className="eyebrow truncate text-paper/45">{me.restaurant.name}</p>
+          <OutletPicker className="mt-1 w-full border-white/15 bg-transparent text-paper hover:border-white/30 [&>option]:text-ink" />
         </div>
       </div>
       <div className="space-y-0.5">
         {NAV.filter((n) => !n.perm || can(me, n.perm)).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end} onClick={() => setOpen(false)}
-            className={({ isActive }) => cn('flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors', isActive ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:bg-ink/5 hover:text-ink')}>
+            className={({ isActive }) => cn('flex h-9 items-center gap-2.5 rounded-sm px-2.5 text-sm font-medium transition-colors', isActive ? 'bg-white/[0.07] text-paper shadow-[inset_3px_0_0_var(--color-accent)]' : 'text-paper/60 hover:bg-white/[0.04] hover:text-paper')}>
             <n.icon className="size-4" />{n.label}
           </NavLink>
         ))}
       </div>
       <div>
-        <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-ink-3 uppercase">Staff screens</p>
+        <p className="eyebrow mb-1.5 px-2.5 text-paper/35">Staff screens</p>
         <div className="space-y-0.5">
           {SCREENS.map((n) => (
-            <NavLink key={n.to} to={n.to} className="flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium text-ink-2 hover:bg-ink/5 hover:text-ink">
+            <NavLink key={n.to} to={n.to} className="flex h-9 items-center gap-2.5 rounded-sm px-2.5 text-sm font-medium text-paper/60 hover:bg-white/[0.04] hover:text-paper">
               <n.icon className="size-4" />{n.label}
             </NavLink>
           ))}
         </div>
       </div>
-      <div className="mt-auto flex items-center gap-2 rounded-lg px-2.5 py-2">
-        <div className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{me.name.slice(0, 1)}</div>
+      <div className="mt-auto flex items-center gap-2 border-t border-white/10 px-2.5 pt-3">
+        <div className="flex size-8 items-center justify-center rounded-sm bg-accent text-sm font-bold text-ink">{me.name.slice(0, 1)}</div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{me.name}</p>
-          <p className="text-xs text-ink-3">{me.role === 'OWNER' ? 'Owner' : 'Manager'}</p>
+          <p className="truncate text-sm font-medium text-paper">{me.name}</p>
+          <p className="text-xs text-paper/45">{me.role === 'OWNER' ? 'Owner' : 'Manager'}</p>
         </div>
-        <Button variant="ghost" size="iconSm" onClick={logout} aria-label="Log out"><LogOut /></Button>
+        <Button variant="ghost" size="iconSm" onClick={logout} aria-label="Log out" className="text-paper/60 hover:bg-white/10 hover:text-paper"><LogOut /></Button>
       </div>
     </nav>
   )
 
   return (
     <div className="flex h-full">
-      <aside className="hidden w-60 shrink-0 border-r border-line bg-canvas lg:block">{nav}</aside>
+      <aside className="hidden w-60 shrink-0 bg-ink lg:block">{nav}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink/30" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 bg-canvas shadow-pop">{nav}</aside>
+          <aside className="absolute inset-y-0 left-0 w-72 bg-ink shadow-pop">{nav}</aside>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas/80 px-4 backdrop-blur lg:px-8">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink/15 bg-canvas px-4 lg:px-8">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X /> : <MenuIcon />}</Button>
-          <h1 className="flex-1 text-[15px] font-semibold">{current?.label}</h1>
+          <h1 className="flex-1 text-lg font-bold">{current?.label}</h1>
           <LiveIndicator />
         </header>
         <OfflineBanner />

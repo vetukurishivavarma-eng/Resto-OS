@@ -8,7 +8,7 @@ import { elapsed, minutesSince } from '@/lib/format'
 import type { Station, Ticket } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { StaffBar } from '@/components/Shell'
-import { orderTypeLabel } from '@/components/status'
+import { channelLabel, orderTypeLabel } from '@/components/status'
 
 const STATIONS: { id: Station | 'ALL'; label: string }[] = [
   { id: 'ALL', label: 'All' }, { id: 'KITCHEN', label: 'Kitchen' }, { id: 'GRILL', label: 'Grill / Tandoor' }, { id: 'BEVERAGE', label: 'Beverage' }, { id: 'DESSERT', label: 'Dessert' },
@@ -60,14 +60,14 @@ export function KdsPage() {
   const tickets = board.data ?? []
   const cols: { title: string; list: Ticket[]; tone: string }[] = [
     { title: 'New', list: tickets.filter((t) => t.status === 'NEW' || t.status === 'ACCEPTED'), tone: 'text-sky-300' },
-    { title: 'Preparing', list: tickets.filter((t) => t.status === 'PREPARING'), tone: 'text-amber-300' },
-    { title: 'Ready', list: tickets.filter((t) => t.status === 'READY'), tone: 'text-emerald-300' },
+    { title: 'Preparing', list: tickets.filter((t) => t.status === 'PREPARING'), tone: 'text-accent' },
+    { title: 'Ready', list: tickets.filter((t) => t.status === 'READY'), tone: 'text-[#9DCB8F]' },
   ]
   const delayed = tickets.filter((t) => t.status !== 'READY' && t.status !== 'SERVED' && minutesSince(t.createdAt, now) >= DELAY_MIN).length
 
   return (
-    <div className="flex h-full flex-col bg-[#0E0E0C] text-white">
-      <StaffBar dark title={<span className="flex items-center gap-3">Kitchen{delayed > 0 && <span className="rounded-full bg-red-500/20 px-2.5 py-0.5 text-xs font-semibold text-red-300">{delayed} delayed</span>}</span>}>
+    <div className="flex h-full flex-col bg-[#12110E] text-paper">
+      <StaffBar dark title={<span className="flex items-center gap-3">Kitchen{delayed > 0 && <span className="rounded-sm bg-danger px-2 py-0.5 text-xs font-semibold text-white">{delayed} delayed</span>}</span>}>
         <span className="num hidden text-lg font-semibold text-white/80 sm:block">{new Date(now).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span>
         <button onClick={() => setSound(!sound)} aria-label={sound ? 'Mute new-order sound' : 'Turn on new-order sound'} className="flex size-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10">{sound ? <Bell className="size-5" /> : <BellOff className="size-5" />}</button>
         <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} aria-label="Full screen" className="hidden size-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 sm:flex"><Maximize className="size-5" /></button>
@@ -79,7 +79,7 @@ export function KdsPage() {
         ))}
       </nav>
 
-      {board.error && <p className="bg-red-600 px-4 py-2 text-center font-medium">Can't reach the server. Showing the last known orders.</p>}
+      {board.error && <p className="bg-danger px-4 py-2 text-center font-medium">Can't reach the server. Showing the last known orders.</p>}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 md:grid-cols-3 md:overflow-hidden">
         {cols.map((c) => (
@@ -101,16 +101,16 @@ export function KdsPage() {
 function TicketCard({ t, now, onAct, busy }: { t: Ticket; now: number; onAct: (a: Action) => void; busy: boolean }) {
   const age = minutesSince(t.createdAt, now)
   const late = t.status !== 'READY' && age >= DELAY_MIN
-  const where = t.orderType === 'DINE_IN' ? `Table ${t.tableLabel}` : `${orderTypeLabel(t.orderType)}${t.customerName ? ` · ${t.customerName}` : ''}`
+  const where = t.channel !== 'DIRECT' ? `${channelLabel(t.channel)} ${t.platformOrderRef ?? ''} · pack` : t.orderType === 'DINE_IN' ? `Table ${t.tableLabel}` : `${orderTypeLabel(t.orderType)}${t.customerName ? ` · ${t.customerName}` : ''}`
   return (
-    <article className={cn('overflow-hidden rounded-xl bg-[#F7F5EF] text-[#141412] shadow-lg', late && 'ring-4 ring-red-500', t.priority && !late && 'ring-4 ring-amber-400')}>
-      <header className={cn('flex items-center justify-between px-3 py-2', late ? 'bg-red-600 text-white' : t.status === 'READY' ? 'bg-emerald-700 text-white' : 'bg-[#26251F] text-white')}>
+    <article className={cn('overflow-hidden rounded-md bg-paper text-ink shadow-lg', late && 'ring-4 ring-danger', t.priority && !late && 'ring-4 ring-accent')}>
+      <header className={cn('flex items-center justify-between px-3 py-2', late ? 'bg-danger text-white' : t.status === 'READY' ? 'bg-ok text-white' : 'bg-ink text-paper')}>
         <div className="min-w-0">
           <p className="truncate text-lg font-bold leading-tight">{where}</p>
           <p className="text-xs opacity-80">KOT {t.kotNo} · Order #{t.orderNo} · {t.station.toLowerCase()}</p>
         </div>
         <div className="text-right">
-          {t.priority && <span className="mb-0.5 flex items-center justify-end gap-1 text-xs font-bold text-amber-300"><Zap className="size-3.5" />RUSH</span>}
+          {t.priority && <span className="mb-0.5 flex items-center justify-end gap-1 text-xs font-bold text-accent"><Zap className="size-3.5" />RUSH</span>}
           <span className="num text-xl font-bold">{elapsed(t.createdAt, t.status === 'READY' && t.readyAt ? new Date(t.readyAt).getTime() : now)}</span>
         </div>
       </header>
@@ -119,7 +119,7 @@ function TicketCard({ t, now, onAct, busy }: { t: Ticket; now: number; onAct: (a
           <li key={n} className={cn(i.cancelled && 'text-black/30 line-through')}>
             <p className="text-[17px] leading-snug font-semibold"><span className="num mr-2 inline-block min-w-7 rounded bg-black/10 px-1 text-center">{i.quantity}</span>{i.name}</p>
             {i.notes && !i.cancelled && <p className="mt-0.5 ml-9 rounded bg-yellow-300 px-1.5 py-0.5 text-sm font-semibold text-black">{i.notes}</p>}
-            {i.cancelled && <p className="ml-9 text-xs font-bold text-red-700 no-underline">CANCELLED</p>}
+            {i.cancelled && <p className="ml-9 text-xs font-bold text-danger no-underline">CANCELLED</p>}
           </li>
         ))}
         {t.orderNotes && <li className="rounded bg-yellow-300 px-2 py-1 text-sm font-semibold">Order note: {t.orderNotes}</li>}
@@ -142,8 +142,8 @@ function TicketCard({ t, now, onAct, busy }: { t: Ticket; now: number; onAct: (a
 
 function KBtn({ tone, children, ...p }: { tone: 'dark' | 'amber' | 'green' } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button {...p} className={cn('h-14 flex-1 rounded-lg text-lg font-bold transition-transform active:scale-[0.97] disabled:opacity-60',
-      tone === 'dark' ? 'bg-[#26251F] text-white' : tone === 'amber' ? 'bg-amber-400 text-black' : 'bg-emerald-600 text-white')}>{children}</button>
+    <button {...p} className={cn('h-14 flex-1 rounded-md text-lg font-bold transition-transform active:scale-[0.97] disabled:opacity-60',
+      tone === 'dark' ? 'bg-ink text-paper' : tone === 'amber' ? 'bg-accent text-ink' : 'bg-ok text-white')}>{children}</button>
   )
 }
 

@@ -30,17 +30,19 @@ public class ReportService {
     public record MethodTotal(String method, long count, BigDecimal amount) {}
     public record ItemTotal(String name, long quantity, BigDecimal revenue) {}
     public record DayPoint(LocalDate day, long orders, BigDecimal sales) {}
+    /** Sales by where the order came from. commission = platform's cut at the % saved on each order; net = sales - commission. */
+    public record ChannelTotal(String channel, long orders, BigDecimal sales, BigDecimal commission, BigDecimal net) {}
     public record OutletTotal(UUID outletId, String name, long orders, BigDecimal sales) {}
 
     public record DayClose(LocalDate date, String outletName, long completedOrders, long cancelledOrders, BigDecimal cancelledValue,
                            BigDecimal grossSales, BigDecimal discounts, BigDecimal serviceCharge, BigDecimal cgst, BigDecimal sgst,
                            BigDecimal otherTax, BigDecimal roundOff, BigDecimal netSales, BigDecimal averageOrderValue,
                            List<MethodTotal> payments, List<MethodTotal> refunds, BigDecimal collected, BigDecimal refunded,
-                           BigDecimal netCollection, long openOrders, BigDecimal openOrdersValue, List<ItemTotal> topItems) {}
+                           BigDecimal netCollection, long openOrders, BigDecimal openOrdersValue, List<ItemTotal> topItems, List<ChannelTotal> channels) {}
 
     public record Overview(BigDecimal todaySales, long todayOrders, BigDecimal averageOrderValue, BigDecimal yesterdaySales,
                            long runningOrders, BigDecimal discountsToday, List<DayPoint> trend, List<ItemTotal> topItems,
-                           List<MethodTotal> paymentMix, List<OutletTotal> outlets) {}
+                           List<MethodTotal> paymentMix, List<OutletTotal> outlets, List<ChannelTotal> channels) {}
 
     private MapSqlParameterSource day(UUID outlet, LocalDate d) {
         return new MapSqlParameterSource("outlet", outlet)
@@ -72,7 +74,8 @@ public class ReportService {
                 (BigDecimal) s.get("gross"), (BigDecimal) s.get("disc"), (BigDecimal) s.get("sc"), (BigDecimal) s.get("cgst"), (BigDecimal) s.get("sgst"),
                 (BigDecimal) s.get("other"), (BigDecimal) s.get("ro"), net, n == 0 ? BigDecimal.ZERO : net.divide(BigDecimal.valueOf(n), 2, java.math.RoundingMode.HALF_UP),
                 pays, refs, collected, refunded, collected.subtract(refunded),
-                ((Number) open.get("n")).longValue(), (BigDecimal) open.get("v"), topItems("o.outlet_id = :outlet", p, 10));
+                ((Number) open.get("n")).longValue(), (BigDecimal) open.get("v"), topItems("o.outlet_id = :outlet", p, 10),
+                channels("o.outlet_id = :outlet", p));
     }
 
     /** Owner overview. allOutlets=true aggregates every outlet of the tenant. */
@@ -107,11 +110,17 @@ public class ReportService {
         long n = ((Number) t.get("n")).longValue();
         BigDecimal v = (BigDecimal) t.get("v");
         return new Overview(v, n, n == 0 ? BigDecimal.ZERO : v.divide(BigDecimal.valueOf(n), 2, java.math.RoundingMode.HALF_UP), yesterday,
-                running == null ? 0 : running, (BigDecimal) t.get("d"), trend, topItems(scope, p, 5), mix, perOutlet);
+                running == null ? 0 : running, (BigDecimal) t.get("d"), trend, topItems(scope, p, 5), mix, perOutlet, channels(scope, p));
     }
 
     private List<MethodTotal> methods(String sql, MapSqlParameterSource p) {
         return db.query(sql, p, (rs, i) -> new MethodTotal(rs.getString("method"), rs.getLong("n"), rs.getBigDecimal("amt")));
+    }
+
+    private List<ChannelTotal> channels(String scope, MapSqlParameterSource p) {
+        return db.query("select o.channel, count(*) n, sum(o.total) v, round(sum(o.total * o.commission_pct / 100), 2) c from orders o where " + scope +
+                        " and o.status = 'COMPLETED' and o.completed_at >= :from and o.completed_at < :to group by o.channel order by v desc",
+                p, (rs, i) -> new ChannelTotal(rs.getString("channel"), rs.getLong("n"), rs.getBigDecimal("v"), rs.getBigDecimal("c"), rs.getBigDecimal("v").subtract(rs.getBigDecimal("c"))));
     }
 
     private List<ItemTotal> topItems(String scope, MapSqlParameterSource p, int limit) {

@@ -1,48 +1,81 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
 
+/*
+ * Look: a working kitchen counter, not a SaaS dashboard.
+ * Cream order-pad paper, kadhai-black ink for actions, turmeric for "this one / now",
+ * curry-leaf green and chilli red only for status. Numbers in a till-receipt mono.
+ */
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
-  --color-canvas: #F6F4EF;
-  --color-surface: #FFFFFF;
-  --color-subtle: #FAF8F4;
-  --color-line: #E6E1D7;
-  --color-line-strong: #D5CFC2;
-  --color-ink: #1F1E1B;
-  --color-ink-2: #57544C;
-  --color-ink-3: #8A867C;
+  --color-canvas: #EEE9DE;
+  --color-surface: #FBF8F2;
+  --color-subtle: #F4EFE5;
+  --color-line: #DCD3C2;
+  --color-line-strong: #C4B9A4;
+  --color-ink: #1B1915;
+  --color-ink-2: #4D473D;
+  --color-ink-3: #847B6C;
+  --color-paper: #F6F1E7;
 
-  --color-brand: #2F6B4F;
-  --color-brand-hover: #275A42;
-  --color-brand-50: #EEF4F0;
-  --color-brand-100: #DAE8DF;
-  --color-brand-700: #1F4B37;
+  /* "brand" = primary action. Black ink; the selected/highlight wash is turmeric. */
+  --color-brand: #1B1915;
+  --color-brand-hover: #35312A;
+  --color-brand-50: #F8E7B9;
+  --color-brand-100: #F1D27E;
+  --color-brand-700: #1B1915;
 
-  --color-warn: #A86A12;
-  --color-warn-50: #FBF2E2;
-  --color-danger: #B4423A;
-  --color-danger-50: #FBECEA;
-  --color-info: #2E5E87;
-  --color-info-50: #E9F0F7;
+  --color-accent: #E2A11B;
+  --color-accent-hover: #CF8F0C;
 
-  --shadow-card: 0 1px 2px rgb(31 30 27 / 0.04), 0 1px 1px rgb(31 30 27 / 0.03);
-  --shadow-pop: 0 10px 30px -8px rgb(31 30 27 / 0.18), 0 2px 6px rgb(31 30 27 / 0.06);
+  --color-ok: #3D6E35;
+  --color-ok-50: #E3EDD9;
+  --color-warn: #A35D06;
+  --color-warn-50: #F8E8CC;
+  --color-danger: #B3261E;
+  --color-danger-50: #F7DFDB;
+  --color-info: #2F5175;
+  --color-info-50: #DFE7EF;
+
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+
+  --shadow-card: 0 1px 0 rgb(27 25 21 / 0.06);
+  --shadow-pop: 0 18px 40px -12px rgb(27 25 21 / 0.35), 0 0 0 1px rgb(27 25 21 / 0.08);
 }
 
 @layer base {
   html, body, #root { height: 100%; }
   body {
     @apply bg-canvas text-ink antialiased;
-    font-feature-settings: "cv11", "ss01";
     -webkit-tap-highlight-color: transparent;
   }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  h1, h2, h3 { letter-spacing: -0.015em; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  ::selection { background: var(--color-brand-100); }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
 }
 
-.num { font-variant-numeric: tabular-nums; }
+/* Amounts, bill/KOT numbers, times: till-receipt mono. */
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+/* Small tracked label, like the printed headings on an order pad. */
+.eyebrow { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* Torn-receipt edge. */
+.perforated {
+  background-image: radial-gradient(circle at 6px 0, transparent 5px, currentColor 5.5px);
+  background-size: 12px 6px;
+  background-repeat: repeat-x;
+  height: 6px;
+}
 
 @media print {
   body { background: white; }

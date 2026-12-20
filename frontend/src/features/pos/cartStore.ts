@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { addLine, type CartLine } from '@/lib/cart'
 import { uid } from '@/lib/format'
-import type { OrderType } from '@/lib/types'
+import type { Channel, OrderType } from '@/lib/types'
 
 interface PosCart {
   lines: CartLine[]
@@ -10,6 +10,9 @@ interface PosCart {
   tableId?: string
   customerName: string
   customerPhone: string
+  /** For delivery: who sent it. Swiggy/Zomato orders need the platform's order ID. */
+  channel: Channel
+  platformRef: string
   /** Set when adding items to an order that already exists (e.g. a running table). */
   targetOrderId?: string
   targetLabel?: string
@@ -29,13 +32,15 @@ export const usePosCart = create<PosCart>()(
       type: 'TAKEAWAY',
       customerName: '',
       customerPhone: '',
+      channel: 'DIRECT',
+      platformRef: '',
       requestId: uid(),
       add: (l) => set({ lines: addLine(get().lines, l) }),
       update: (key, patch) => set({ lines: get().lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }),
       remove: (key) => set({ lines: get().lines.filter((l) => l.key !== key) }),
       set: (patch) => set(patch),
       reset: (keepType = true) =>
-        set({ lines: [], tableId: undefined, customerName: '', customerPhone: '', targetOrderId: undefined, targetLabel: undefined, requestId: uid(), ...(keepType ? {} : { type: 'TAKEAWAY' }) }),
+        set({ lines: [], tableId: undefined, customerName: '', customerPhone: '', platformRef: '', targetOrderId: undefined, targetLabel: undefined, requestId: uid(), ...(keepType ? {} : { type: 'TAKEAWAY', channel: 'DIRECT' }) }),
     }),
     { name: 'ros-pos-cart' },
   ),

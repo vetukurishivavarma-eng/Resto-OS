@@ -8,7 +8,7 @@ import { money } from '@/lib/format'
 import { previewBill } from '@/lib/bill'
 import { cartPreviewLines, lineDetail, needsOptions, toLineReq, unitPrice, type CartLine } from '@/lib/cart'
 import { useCurrentOutlet, useFloor, useMenu, useOpenOrders } from '@/lib/queries'
-import type { MenuItem, Order, OrderType } from '@/lib/types'
+import type { Channel, MenuItem, Order, OrderType } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -57,7 +57,7 @@ export function PosPage() {
         {tab === 'new' && <NewOrder />}
         {tab === 'running' && <Running orders={running.data} loading={running.isLoading} error={running.error} onAddItems={(o) => {
           cart.reset()
-          cart.set({ targetOrderId: o.id, targetLabel: orderWhere(o), type: o.orderType, tableId: o.tableId })
+          cart.set({ targetOrderId: o.id, targetLabel: orderWhere(o), type: o.orderType, tableId: o.tableId, channel: o.channel })
           setTab('new')
         }} />}
         {tab === 'history' && <div className="h-full overflow-y-auto p-4 sm:p-6"><HistoryView /></div>}
@@ -204,6 +204,7 @@ function Cart({ onEdit, onDone }: { onEdit: (l: CartLine) => void; onDone?: () =
         : await post<Order>('/api/orders', {
           type: cart.type, tableId: cart.type === 'DINE_IN' ? cart.tableId : null, items, sendToKitchen: true,
           customerName: cart.customerName || null, customerPhone: cart.customerPhone || null,
+          ...(platform ? { channel: cart.channel, platformOrderRef: cart.platformRef.trim() } : {}),
         }, { 'Idempotency-Key': cart.requestId })
       return { order, charge }
     },
@@ -220,7 +221,8 @@ function Cart({ onEdit, onDone }: { onEdit: (l: CartLine) => void; onDone?: () =
     },
   })
 
-  const canSend = cart.lines.length > 0 && (cart.type !== 'DINE_IN' || !!cart.tableId || !!cart.targetOrderId)
+  const platform = !cart.targetOrderId && cart.type === 'DELIVERY' && cart.channel !== 'DIRECT'
+  const canSend = cart.lines.length > 0 && (cart.type !== 'DINE_IN' || !!cart.tableId || !!cart.targetOrderId) && (!platform || !!cart.platformRef.trim())
   const chargeFirst = cart.type !== 'DINE_IN' && !cart.targetOrderId
 
   useEffect(() => {
@@ -249,10 +251,20 @@ function Cart({ onEdit, onDone }: { onEdit: (l: CartLine) => void; onDone?: () =
                 <span className="text-xs">Change</span>
               </button>
             ) : (
+              <>
+              {cart.type === 'DELIVERY' && (
+                <Segmented<Channel> value={cart.channel} onChange={(channel) => cart.set({ channel })} className="w-full"
+                  options={[{ value: 'DIRECT', label: 'Own' }, { value: 'SWIGGY', label: 'Swiggy' }, { value: 'ZOMATO', label: 'Zomato' }]} />
+              )}
+              {platform && (
+                <Input autoFocus className="num h-11 text-base" placeholder={`${cart.channel === 'SWIGGY' ? 'Swiggy' : 'Zomato'} order ID (required)`}
+                  value={cart.platformRef} onChange={(e) => cart.set({ platformRef: e.target.value })} aria-invalid={cart.lines.length > 0 && !cart.platformRef.trim()} />
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <Input placeholder="Customer name" value={cart.customerName} onChange={(e) => cart.set({ customerName: e.target.value })} />
                 <Input placeholder="Phone" inputMode="tel" value={cart.customerPhone} onChange={(e) => cart.set({ customerPhone: e.target.value })} />
               </div>
+              </>
             )}
           </>
         )}
@@ -293,18 +305,18 @@ function Cart({ onEdit, onDone }: { onEdit: (l: CartLine) => void; onDone?: () =
           <div className="flex justify-between"><span>Items</span><span className="num">{money(preview.subtotal)}</span></div>
           {preview.serviceCharge > 0 && <div className="flex justify-between"><span>Service charge</span><span className="num">{money(preview.serviceCharge)}</span></div>}
           <div className="flex justify-between"><span>GST</span><span className="num">{money(preview.tax)}</span></div>
-          <div className="flex justify-between pt-1 text-base font-semibold text-ink"><span>Total</span><span className="num">{money(preview.total)}</span></div>
+          <div className="mt-1.5 flex justify-between border-t border-dashed border-line-strong pt-2 text-lg font-semibold text-ink"><span>Total</span><span className="num">{money(preview.total)}</span></div>
         </div>
         <div className="flex gap-2">
           {cart.lines.length > 0 && <Button size="xl" variant="ghost" aria-label="Clear order" onClick={() => cart.reset()}><Trash2 /></Button>}
           {chargeFirst ? (
-            <Button variant="primary" size="xl" className="flex-1" disabled={!canSend} loading={submit.isPending} onClick={() => submit.mutate(true)}>
-              Charge {money(preview.total)}<kbd className="ml-1 rounded bg-white/20 px-1.5 text-xs">F9</kbd>
+            <Button variant="accent" size="xl" className="flex-1" disabled={!canSend} loading={submit.isPending} onClick={() => submit.mutate(true)}>
+              Charge <span className="num">{money(preview.total)}</span><kbd className="num ml-1 rounded-sm bg-ink/10 px-1.5 text-xs">F9</kbd>
             </Button>
           ) : (
             <>
               <Button variant="primary" size="xl" className="flex-1" disabled={!canSend} loading={submit.isPending && !submit.variables} onClick={() => submit.mutate(false)}>
-                <ChefHat />Send to kitchen<kbd className="ml-1 rounded bg-white/20 px-1.5 text-xs">F9</kbd>
+                <ChefHat />Send to kitchen<kbd className="num ml-1 rounded-sm bg-white/15 px-1.5 text-xs">F9</kbd>
               </Button>
               {can(me, 'BILL_SETTLE') && <Button size="xl" disabled={!canSend} loading={submit.isPending && !!submit.variables} onClick={() => submit.mutate(true)}>Send & pay</Button>}
             </>

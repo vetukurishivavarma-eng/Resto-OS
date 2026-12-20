@@ -28,6 +28,8 @@ public class Outlet {
     public LocalTime opensAt;
     public LocalTime closesAt;
     public BigDecimal serviceChargePct = BigDecimal.ZERO;
+    public BigDecimal swiggyCommissionPct = BigDecimal.ZERO;
+    public BigDecimal zomatoCommissionPct = BigDecimal.ZERO;
     public boolean roundOff = true;
     public String invoicePrefix = "INV";
     @JsonIgnore public long nextInvoiceNo = 1;

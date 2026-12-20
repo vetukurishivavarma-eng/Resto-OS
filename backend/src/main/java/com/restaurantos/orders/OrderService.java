@@ -88,7 +88,8 @@ public class OrderService {
 
     public record CreateReq(@NotNull OrderType type, UUID tableId, @Size(max = 120) String customerName, @Size(max = 20) String customerPhone,
                             @Size(max = 400) String deliveryAddress, @Min(1) @Max(99) Integer guests, @Size(max = 400) String notes,
-                            @NotEmpty List<@Valid LineReq> items, boolean sendToKitchen, boolean priority, @Size(max = 64) String clientRequestId) {}
+                            @NotEmpty List<@Valid LineReq> items, boolean sendToKitchen, boolean priority, @Size(max = 64) String clientRequestId,
+                            Channel channel, @Size(max = 40) String platformOrderRef) {}
 
     public record AddItemsReq(@NotEmpty List<@Valid LineReq> items, boolean sendToKitchen, boolean priority) {}
 
@@ -108,7 +109,8 @@ public class OrderService {
 
     public record HistoryView(OrderStatus fromStatus, OrderStatus toStatus, String by, String note, Instant at) {}
 
-    public record OrderView(UUID id, long orderNo, OrderType orderType, UUID tableId, String tableLabel, OrderStatus status,
+    public record OrderView(UUID id, long orderNo, OrderType orderType, Channel channel, String platformOrderRef, BigDecimal commissionPct,
+                            UUID tableId, String tableLabel, OrderStatus status,
                             String customerName, String customerPhone, String deliveryAddress, Integer guests, String notes, boolean billRequested,
                             String discountType, BigDecimal discountValue, String discountReason,
                             BigDecimal subtotal, BigDecimal discountAmount, BigDecimal serviceCharge, BigDecimal taxTotal, BigDecimal roundOff,
@@ -141,12 +143,23 @@ public class OrderService {
         } else if (r.tableId() != null) {
             throw ApiException.bad("Only dine-in orders have a table");
         }
+        Channel channel = r.channel() == null ? Channel.DIRECT : r.channel();
+        String ref = trim(r.platformOrderRef());
+        if (channel != Channel.DIRECT) {
+            if (r.type() != OrderType.DELIVERY) throw ApiException.bad("Swiggy and Zomato orders are delivery orders");
+            if (ref == null) throw ApiException.bad("Enter the " + label(channel) + " order ID");
+            if (orders.existsByOutletIdAndChannelAndPlatformOrderRefIgnoreCase(outletId, channel, ref))
+                throw ApiException.conflict(label(channel) + " order " + ref + " is already entered");
+        } else ref = null;
         var o = new Order();
         o.tenantId = ctx.tenantId();
         o.outletId = outletId;
         o.orderNo = outlet.nextOrderNo++;
         o.orderType = r.type();
         o.tableId = r.tableId();
+        o.channel = channel;
+        o.platformOrderRef = ref;
+        o.commissionPct = channel == Channel.SWIGGY ? outlet.swiggyCommissionPct : channel == Channel.ZOMATO ? outlet.zomatoCommissionPct : BigDecimal.ZERO;
         o.customerName = trim(r.customerName());
         o.customerPhone = trim(r.customerPhone());
         o.deliveryAddress = trim(r.deliveryAddress());
@@ -461,7 +474,7 @@ public class OrderService {
         });
         var names = users.findAllById(userIds).stream().collect(Collectors.toMap(u -> u.id, u -> u.name));
 
-        return list.stream().map(o -> new OrderView(o.id, o.orderNo, o.orderType, o.tableId, tableLabels.get(o.tableId), o.status,
+        return list.stream().map(o -> new OrderView(o.id, o.orderNo, o.orderType, o.channel, o.platformOrderRef, o.commissionPct, o.tableId, tableLabels.get(o.tableId), o.status,
                 o.customerName, o.customerPhone, o.deliveryAddress, o.guests, o.notes, o.billRequested,
                 o.discountType, o.discountValue, o.discountReason, o.subtotal, o.discountAmount, o.serviceCharge, o.taxTotal, o.roundOff,
                 o.total, o.paidTotal, o.refundedTotal, o.balance(), o.paymentStatus, invoiceBy.get(o.id), o.createdAt, o.completedAt,
@@ -475,4 +488,5 @@ public class OrderService {
                 full ? histBy.get(o.id).stream().map(h -> new HistoryView(h.fromStatus, h.toStatus, names.get(h.changedBy), h.note, h.changedAt)).toList() : null
         )).toList();
     }
+    static String label(Channel c) { return c == Channel.SWIGGY ? "Swiggy" : c == Channel.ZOMATO ? "Zomato" : "Direct"; }
 }

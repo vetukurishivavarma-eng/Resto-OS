@@ -1,5 +1,5 @@
 import { Badge, type Tone } from '@/components/ui/misc'
-import type { Order, OrderStatus, OrderType, TicketStatus } from '@/lib/types'
+import type { Channel, Order, OrderStatus, OrderType, PayMethod, TicketStatus } from '@/lib/types'
 
 const orderTone: Record<OrderStatus, [Tone, string]> = {
   CREATED: ['neutral', 'Not sent'],
@@ -31,4 +31,9 @@ export function PaymentBadge({ order }: { order: Pick<Order, 'paymentStatus' | '
 
 export const orderTypeLabel = (t: OrderType) => ({ DINE_IN: 'Dine-in', TAKEAWAY: 'Takeaway', DELIVERY: 'Delivery' })[t]
 
-export const orderWhere = (o: Pick<Order, 'orderType' | 'tableLabel'>) => (o.orderType === 'DINE_IN' ? `Table ${o.tableLabel ?? ''}` : orderTypeLabel(o.orderType))
+export const channelLabel = (c: Channel) => ({ DIRECT: 'Direct', SWIGGY: 'Swiggy', ZOMATO: 'Zomato' })[c]
+export const methodLabel = (m: PayMethod) => ({ CASH: 'Cash', CARD: 'Card', UPI: 'UPI', PLATFORM: 'Paid on app' })[m]
+
+export const orderWhere = (o: Pick<Order, 'orderType' | 'tableLabel'> & Partial<Pick<Order, 'channel' | 'platformOrderRef'>>) =>
+  o.channel && o.channel !== 'DIRECT' ? `${channelLabel(o.channel)} ${o.platformOrderRef ?? ''}`.trim()
+    : o.orderType === 'DINE_IN' ? `Table ${o.tableLabel ?? ''}` : orderTypeLabel(o.orderType)

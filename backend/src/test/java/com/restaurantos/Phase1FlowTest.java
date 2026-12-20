@@ -208,6 +208,28 @@ class Phase1FlowTest {
     }
 
     @Test
+    void swiggyAndZomatoOrdersCarryRefAndCommission() throws Exception {
+        ok(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "city", "Hyderabad", "stateCode", "36", "invoicePrefix", "TD", "swiggyCommissionPct", 20, "zomatoCommissionPct", 25));
+        var lassi = List.of(line(lassiId, null, 1));
+        assertEquals(400, call(post("/api/orders"), cashier, Map.of("type", "DELIVERY", "channel", "SWIGGY", "items", lassi)).status()); // no platform order id
+        assertEquals(400, call(post("/api/orders"), cashier, Map.of("type", "TAKEAWAY", "channel", "SWIGGY", "platformOrderRef", "X1", "items", lassi)).status());
+
+        var sw = ok(post("/api/orders"), cashier, Map.of("type", "DELIVERY", "channel", "SWIGGY", "platformOrderRef", "SW-881", "sendToKitchen", true, "items", lassi));
+        assertEquals(20.0, sw.get("commissionPct").asDouble());
+        assertEquals(409, call(post("/api/orders"), cashier, Map.of("type", "DELIVERY", "channel", "SWIGGY", "platformOrderRef", "sw-881", "items", lassi)).status());
+
+        String direct = ok(post("/api/orders"), cashier, Map.of("type", "TAKEAWAY", "items", lassi)).get("id").asText();
+        assertEquals(400, call(post("/api/orders/" + direct + "/settle"), cashier, Map.of("payments", List.of(Map.of("method", "PLATFORM", "amount", 95)))).status());
+
+        ok(post("/api/orders/" + sw.get("id").asText() + "/settle"), cashier, Map.of("payments", List.of(Map.of("method", "PLATFORM", "amount", 95))));
+        JsonNode swiggy = null;
+        for (var c : ok(get("/api/reports/overview"), owner, null).get("channels")) if (c.get("channel").asText().equals("SWIGGY")) swiggy = c;
+        assertEquals(1, swiggy.get("orders").asInt());
+        assertEquals(19.0, swiggy.get("commission").asDouble()); // 20% of 95
+        assertEquals(76.0, swiggy.get("net").asDouble());
+    }
+
+    @Test
     void rolesAndOutletsAreIsolated() throws Exception {
         String orderId = ok(post("/api/orders"), waiter, Map.of("type", "DINE_IN", "tableId", tableIds.get(2), "sendToKitchen", true,
                 "items", List.of(line(lassiId, null, 1)))).get("id").asText();

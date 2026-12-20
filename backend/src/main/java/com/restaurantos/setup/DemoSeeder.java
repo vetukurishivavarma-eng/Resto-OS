@@ -163,6 +163,8 @@ public class DemoSeeder implements ApplicationRunner {
         o.opensAt = LocalTime.of(11, 0);
         o.closesAt = LocalTime.of(23, 0);
         o.serviceChargePct = serviceCharge;
+        o.swiggyCommissionPct = new java.math.BigDecimal("22");
+        o.zomatoCommissionPct = new java.math.BigDecimal("24");
         o.invoicePrefix = prefix;
         o.receiptHeader = "Authentic Hyderabadi cuisine";
         return outlets.save(o);
@@ -282,7 +284,9 @@ public class DemoSeeder implements ApplicationRunner {
         return all;
     }
 
-    private UUID place(Ctx ctx, List<Dish> menu, UUID tableId, Random rnd, OrderType type) {
+    private UUID place(Ctx ctx, List<Dish> menu, UUID tableId, Random rnd, OrderType type) { return place(ctx, menu, tableId, rnd, type, null); }
+
+    private UUID place(Ctx ctx, List<Dish> menu, UUID tableId, Random rnd, OrderType type, com.restaurantos.orders.Channel channel) {
         int lines = 1 + rnd.nextInt(4);
         List<OrderService.LineReq> reqs = new ArrayList<>();
         for (int i = 0; i < lines; i++) {
@@ -292,19 +296,24 @@ public class DemoSeeder implements ApplicationRunner {
             reqs.add(new OrderService.LineReq(d.id(), v, a, 1 + rnd.nextInt(2), null));
         }
         return orders.create(ctx, new OrderService.CreateReq(type, tableId, null, null, null, tableId == null ? null : 2 + rnd.nextInt(3),
-                null, reqs, true, false, null)).id();
+                null, reqs, true, false, null, channel,
+                channel == null ? null : (channel == com.restaurantos.orders.Channel.SWIGGY ? "SW" : "ZO") + (100000 + rnd.nextInt(900000)))).id();
     }
 
     private void settle(Ctx ctx, UUID orderId, Random rnd) {
-        var due = orders.detail(ctx, orderId).total();
-        var method = new Payment.Method[]{Payment.Method.UPI, Payment.Method.UPI, Payment.Method.CASH, Payment.Method.CARD}[rnd.nextInt(4)];
-        billing.settle(ctx, orderId, new BillingService.SettleReq(List.of(new BillingService.PayReq(method, due, null, null)), null));
+        var o = orders.detail(ctx, orderId);
+        var method = o.channel() != com.restaurantos.orders.Channel.DIRECT ? Payment.Method.PLATFORM
+                : new Payment.Method[]{Payment.Method.UPI, Payment.Method.UPI, Payment.Method.CASH, Payment.Method.CARD}[rnd.nextInt(4)];
+        billing.settle(ctx, orderId, new BillingService.SettleReq(List.of(new BillingService.PayReq(method, o.total(), null, null)), null));
     }
 
     private void history(Ctx ctx, List<Dish> menu, List<UUID> tableIds, Random rnd, int count, Instant dayRef) {
         for (int i = 0; i < count; i++) {
-            boolean dineIn = rnd.nextInt(3) > 0;
-            UUID id = place(ctx, menu, dineIn ? tableIds.get(rnd.nextInt(tableIds.size())) : null, rnd, dineIn ? OrderType.DINE_IN : OrderType.TAKEAWAY);
+            int kind = rnd.nextInt(8); // ~half dine-in, then takeaway, Swiggy, Zomato
+            boolean dineIn = kind < 4;
+            var channel = kind == 5 || kind == 6 ? com.restaurantos.orders.Channel.SWIGGY : kind == 7 ? com.restaurantos.orders.Channel.ZOMATO : null;
+            UUID id = place(ctx, menu, dineIn ? tableIds.get(rnd.nextInt(tableIds.size())) : null, rnd,
+                    dineIn ? OrderType.DINE_IN : channel != null ? OrderType.DELIVERY : OrderType.TAKEAWAY, channel);
             settle(ctx, id, rnd);
             // back-date into the lunch / dinner rush of that day
             Instant at = dayRef.truncatedTo(java.time.temporal.ChronoUnit.DAYS).plus(Duration.ofMinutes((rnd.nextBoolean() ? 7 * 60 : 14 * 60) + rnd.nextInt(180)));

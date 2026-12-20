@@ -11,7 +11,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "payment")
 public class Payment {
-    public enum Method { CASH, CARD, UPI }
+    public enum Method { CASH, CARD, UPI, PLATFORM }
 
     @Id @GeneratedValue(strategy = GenerationType.UUID) public UUID id;
     public UUID tenantId;
