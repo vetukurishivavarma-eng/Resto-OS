@@ -136,7 +136,10 @@ export interface FloorTable {
   guests?: number
   since?: string
   readyTickets: number
+  waitingFor?: WaitKind
+  waitingSince?: string
 }
+export type WaitKind = 'ORDER' | 'FOOD' | 'SERVE' | 'BILL'
 export interface Area { id: string; name: string; sortOrder: number }
 export interface DiningTable { id: string; label: string; seats: number; areaId?: string; sortOrder: number; publicToken: string }
 

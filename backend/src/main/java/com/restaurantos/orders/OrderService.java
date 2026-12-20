@@ -123,7 +123,9 @@ public class OrderService {
                             List<PaymentView> payments, List<RefundView> refunds, List<HistoryView> history) {}
 
     public record TableView(UUID id, String label, int seats, UUID areaId, String state, UUID orderId, Long orderNo, OrderStatus orderStatus,
-                            BigDecimal total, Integer guests, Instant since, int readyTickets) {}
+                            BigDecimal total, Integer guests, Instant since, int readyTickets,
+                            /** What the guests are waiting on right now (ORDER, FOOD, SERVE, BILL) and since when; null while they eat. */
+                            String waitingFor, Instant waitingSince) {}
 
     // ---------- commands ----------
 
@@ -246,6 +248,7 @@ public class OrderService {
     public OrderView requestBill(Ctx ctx, UUID orderId) {
         ctx.require(ORDER_TAKE);
         Order o = openOrder(ctx, orderId);
+        if (!o.billRequested) o.billRequestedAt = Instant.now();
         o.billRequested = true;
         publish(o, false);
         return detail(ctx, o.id);
@@ -449,10 +452,20 @@ public class OrderService {
                 : tickets.findByOrderIdIn(open.stream().map(o -> o.id).toList()).stream().collect(Collectors.groupingBy(t -> t.orderId));
         return tables.findByOutletIdAndActiveTrueOrderBySortOrderAscLabelAsc(outletId).stream().map(t -> {
             Order o = byTable.get(t.id);
-            if (o == null) return new TableView(t.id, t.label, t.seats, t.areaId, "FREE", null, null, null, null, null, null, 0);
-            int ready = (int) ticketsByOrder.getOrDefault(o.id, List.of()).stream().filter(k -> k.status == KitchenTicket.Status.READY).count();
+            if (o == null) return new TableView(t.id, t.label, t.seats, t.areaId, "FREE", null, null, null, null, null, null, 0, null, null);
+            var ts = ticketsByOrder.getOrDefault(o.id, List.of());
+            int ready = (int) ts.stream().filter(k -> k.status == KitchenTicket.Status.READY).count();
             String state = o.billRequested ? "BILL_REQUESTED" : ready > 0 ? "READY_TO_SERVE" : "OCCUPIED";
-            return new TableView(t.id, t.label, t.seats, t.areaId, state, o.id, o.orderNo, o.status, o.total, o.guests, o.createdAt, ready);
+            // Most urgent wait first: bill asked > food ready on the pass > food still cooking > nothing sent yet.
+            Instant readySince = ts.stream().filter(k -> k.status == KitchenTicket.Status.READY).map(k -> k.readyAt != null ? k.readyAt : k.createdAt).min(Instant::compareTo).orElse(null);
+            Instant cookingSince = ts.stream().filter(k -> EnumSet.of(KitchenTicket.Status.NEW, KitchenTicket.Status.ACCEPTED, KitchenTicket.Status.PREPARING).contains(k.status))
+                    .map(k -> k.createdAt).min(Instant::compareTo).orElse(null);
+            String waitingFor = null; Instant waitingSince = null;
+            if (o.billRequested) { waitingFor = "BILL"; waitingSince = o.billRequestedAt != null ? o.billRequestedAt : o.updatedAt; }
+            else if (readySince != null) { waitingFor = "SERVE"; waitingSince = readySince; }
+            else if (cookingSince != null) { waitingFor = "FOOD"; waitingSince = cookingSince; }
+            else if (o.status == OrderStatus.CREATED) { waitingFor = "ORDER"; waitingSince = o.createdAt; }
+            return new TableView(t.id, t.label, t.seats, t.areaId, state, o.id, o.orderNo, o.status, o.total, o.guests, o.createdAt, ready, waitingFor, waitingSince);
         }).toList();
     }
 

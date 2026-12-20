@@ -142,6 +142,7 @@ class Phase1FlowTest {
         assertEquals(1239.0, order.get("total").asDouble());
 
         // 5. Kitchen receives the KOT
+        assertEquals("FOOD", waitingFor(tableIds.get(0))); // floor map: guests are waiting on the kitchen
         var board = ok(get("/api/kitchen/tickets"), kitchen, null);
         assertEquals(3, board.size());
         var kitchenTicket = findTicket(board, "KITCHEN");
@@ -155,9 +156,12 @@ class Phase1FlowTest {
         for (var t : board) ok(post("/api/kitchen/tickets/" + t.get("id").asText() + "/ready"), kitchen, null);
         assertEquals("READY", ok(get("/api/orders/" + orderId), waiter, null).get("status").asText());
         assertEquals("READY_TO_SERVE", tableState(tableIds.get(0)));
+        assertEquals("SERVE", waitingFor(tableIds.get(0)));
         ok(post("/api/orders/" + orderId + "/served"), waiter, null);
+        assertNull(waitingFor(tableIds.get(0))); // eating: nothing to wait for
         ok(post("/api/orders/" + orderId + "/request-bill"), waiter, null);
         assertEquals("BILL_REQUESTED", tableState(tableIds.get(0)));
+        assertEquals("BILL", waitingFor(tableIds.get(0)));
 
         // 8. Cashier generates and settles the bill: cash (with change) + UPI
         var bill = ok(post("/api/orders/" + orderId + "/bill"), cashier, null);
@@ -295,6 +299,12 @@ class Phase1FlowTest {
     JsonNode findTicket(JsonNode board, String station) {
         for (var t : board) if (t.get("station").asText().equals(station)) return t;
         throw new AssertionError("no " + station + " ticket");
+    }
+
+    String waitingFor(String tableId) throws Exception {
+        for (var t : ok(get("/api/floor"), waiter, null))
+            if (t.get("id").asText().equals(tableId)) return t.hasNonNull("waitingFor") ? t.get("waitingFor").asText() : null;
+        throw new AssertionError("table missing");
     }
 
     String tableState(String tableId) throws Exception {

@@ -9,7 +9,7 @@ import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState } from '@/components/ui/misc'
 import { OfflineBanner, OutletPicker, StaffBar } from '@/components/Shell'
-import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, useCallChime, useNow, waitedS } from '@/components/floor/FloorMap'
+import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, tableWait, useCallChime, useNow, waitLabel, waitedS } from '@/components/floor/FloorMap'
 
 /**
  * Waiter's floor map. A table with a guest calling glows with a 2-minute countdown; tap the middle of
@@ -38,7 +38,8 @@ export function WaiterHome() {
 
   const open = (calls.data ?? []).filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const tables = floor.data ?? []
-  const attention = tables.filter((t) => t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED')
+  const lateIds = new Set(tables.filter((t) => tableWait(t, now)?.late).map((t) => t.id))
+  const attention = tables.filter((t) => t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED' || lateIds.has(t.id))
 
   return (
     <div className="flex h-full flex-col">
@@ -61,9 +62,9 @@ export function WaiterHome() {
             )
           })}
           {attention.map((t) => (
-            <Link key={t.id} to={`/waiter/table/${t.id}`} className={cn('flex items-center gap-3 rounded-md border px-4 py-2.5', t.state === 'READY_TO_SERVE' ? 'border-ok/40 bg-ok-50 text-ok' : 'border-info/30 bg-info-50 text-info')}>
+            <Link key={t.id} to={`/waiter/table/${t.id}`} className={cn('flex items-center gap-3 rounded-md border px-4 py-2.5', lateIds.has(t.id) ? 'border-danger bg-danger-50 text-danger' : t.state === 'READY_TO_SERVE' ? 'border-ok/40 bg-ok-50 text-ok' : 'border-info/30 bg-info-50 text-info')}>
               {t.state === 'READY_TO_SERVE' ? <HandPlatter className="size-5" /> : <Receipt className="size-5" />}
-              <span className="flex-1 text-[15px] font-semibold">Table {t.label}: {t.state === 'READY_TO_SERVE' ? 'food is ready to serve' : 'bill requested'}</span>
+              <span className="flex-1 text-[15px] font-semibold">Table {t.label}: {lateIds.has(t.id) ? `${waitLabel(tableWait(t, now)!.kind).toLowerCase()} for ${Math.floor(tableWait(t, now)!.seconds / 60)} min` : t.state === 'READY_TO_SERVE' ? 'food is ready to serve' : 'bill requested'}</span>
             </Link>
           ))}
 
