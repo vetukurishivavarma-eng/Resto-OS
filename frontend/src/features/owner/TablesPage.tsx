@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LayoutGrid, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { LayoutGrid, Pencil, Plus, QrCode, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { del, get, post, put, errorMessage } from '@/lib/api'
 import type { Area, DiningTable } from '@/lib/types'
@@ -29,6 +29,7 @@ export function TablesPage() {
         <Button variant="primary" onClick={() => setEdit('new')}><Plus />Add table</Button>
         <Button onClick={() => setBulk(true)}><LayoutGrid />Add many</Button>
         <Button variant="ghost" onClick={() => setArea('new')}><Plus />Seating area</Button>
+        <Button variant="ghost" onClick={() => window.open('/print-qr', '_blank')}><QrCode />Table QR cards</Button>
       </div>
       {!tables.data ? <Skeleton className="h-48 rounded-xl" /> : tables.data.length === 0 && !areas.data?.length ? (
         <Card><EmptyState icon={<LayoutGrid />} title="No tables yet" body="Add tables so waiters can take dine-in orders." action={<Button onClick={() => setBulk(true)}>Add tables</Button>} /></Card>

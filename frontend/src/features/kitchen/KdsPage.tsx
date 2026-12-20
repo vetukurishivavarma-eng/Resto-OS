@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth'
 import { elapsed, minutesSince } from '@/lib/format'
 import type { Station, Ticket } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { chime } from '@/lib/chime'
 import { StaffBar } from '@/components/Shell'
 import { channelLabel, orderTypeLabel } from '@/components/status'
 
@@ -145,22 +146,4 @@ function KBtn({ tone, children, ...p }: { tone: 'dark' | 'amber' | 'green' } & R
     <button {...p} className={cn('h-14 flex-1 rounded-md text-lg font-bold transition-transform active:scale-[0.97] disabled:opacity-60',
       tone === 'dark' ? 'bg-ink text-paper' : tone === 'amber' ? 'bg-accent text-ink' : 'bg-ok text-white')}>{children}</button>
   )
-}
-
-let audio: AudioContext | undefined
-function chime() {
-  try {
-    audio ??= new AudioContext()
-    const t = audio.currentTime
-    ;[880, 1320].forEach((f, i) => {
-      const o = audio!.createOscillator(), g = audio!.createGain()
-      o.frequency.value = f
-      g.gain.setValueAtTime(0.0001, t + i * 0.18)
-      g.gain.exponentialRampToValueAtTime(0.3, t + i * 0.18 + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.35)
-      o.connect(g).connect(audio!.destination)
-      o.start(t + i * 0.18)
-      o.stop(t + i * 0.18 + 0.4)
-    })
-  } catch { /* audio blocked until first tap */ }
 }

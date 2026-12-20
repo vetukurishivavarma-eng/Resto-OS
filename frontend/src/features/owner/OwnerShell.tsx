@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { BarChart3, BookOpen, ChefHat, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, MonitorSmartphone, Settings, Smartphone, Table2, Users, X } from 'lucide-react'
+import { Radar, BarChart3, BookOpen, ChefHat, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, MonitorSmartphone, Settings, Smartphone, Table2, Users, X } from 'lucide-react'
 import { can, useAuth } from '@/lib/auth'
 import type { Perm } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,8 @@ import { LiveIndicator, OfflineBanner, OutletPicker, useLogout } from '@/compone
 import { Logo } from '../auth/Logo'
 
 const NAV: { to: string; label: string; icon: typeof LayoutDashboard; perm?: Perm; end?: boolean }[] = [
-  { to: '/app', label: 'Overview', icon: LayoutDashboard, perm: 'REPORTS_VIEW', end: true },
+  { to: '/app', label: 'Live floor', icon: Radar, perm: 'ORDER_TAKE', end: true },
+  { to: '/app/overview', label: 'Sales today', icon: LayoutDashboard, perm: 'REPORTS_VIEW' },
   { to: '/app/orders', label: 'Orders', icon: ClipboardList, perm: 'ORDER_VIEW_ALL' },
   { to: '/app/menu', label: 'Menu', icon: BookOpen, perm: 'MENU_MANAGE' },
   { to: '/app/tables', label: 'Tables', icon: Table2, perm: 'SETUP_MANAGE' },

@@ -230,6 +230,29 @@ class Phase1FlowTest {
     }
 
     @Test
+    void guestCallsWaiterAndWaiterTapsTableOnArrival() throws Exception {
+        var table = ok(get("/api/tables"), owner, null).get(3);
+        String token = table.get("publicToken").asText(), tableId = table.get("id").asText();
+        assertEquals(404, call(get("/api/public/t/not-a-real-token"), null, null).status());
+
+        var page = ok(get("/api/public/t/" + token), null, null); // no login
+        assertEquals("Test Dhaba", page.get("restaurant").asText());
+        assertTrue(page.get("menu").get("items").size() > 0);
+
+        var first = ok(post("/api/public/t/" + token + "/call"), null, Map.of("reason", "ORDER"));
+        var again = ok(post("/api/public/t/" + token + "/call"), null, Map.of("reason", "BILL"));
+        assertEquals(first.get("id").asText(), again.get("id").asText()); // second tap keeps the original clock
+        var open = ok(get("/api/table-calls/today"), waiter, null);
+        assertTrue(open.get(0).get("arrivedAt") == null || open.get(0).get("arrivedAt").isNull());
+
+        var arrived = ok(post("/api/tables/" + tableId + "/arrive"), waiter, null);
+        assertEquals("W", arrived.get("arrivedBy").asText());
+        assertTrue(arrived.get("responseSeconds").asInt() >= 0);
+        assertEquals(403, call(post("/api/tables/" + tableId + "/arrive"), kitchen, null).status());
+        assertEquals("ORDER", ok(get("/api/public/t/" + token), null, null).get("call").get("reason").asText()); // guest sees "waiter is here"
+    }
+
+    @Test
     void rolesAndOutletsAreIsolated() throws Exception {
         String orderId = ok(post("/api/orders"), waiter, Map.of("type", "DINE_IN", "tableId", tableIds.get(2), "sendToKitchen", true,
                 "items", List.of(line(lassiId, null, 1)))).get("id").asText();

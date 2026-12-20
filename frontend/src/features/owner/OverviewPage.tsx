@@ -31,7 +31,7 @@ export function OverviewPage() {
         {multi && <Segmented value={scope} onChange={setScope} options={[{ value: 'outlet', label: 'This outlet' }, { value: 'all', label: 'All outlets' }]} />}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         {!d ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[100px] rounded-xl" />) : <>
           <Stat label="Today's sales" value={money(d.todaySales)} sub={delta === null ? 'No sales yesterday to compare' : (
             <span className={cn('inline-flex items-center gap-0.5 font-medium', delta >= 0 ? 'text-brand' : 'text-danger')}>
@@ -43,7 +43,7 @@ export function OverviewPage() {
         </>}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="stagger grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Sales, last 7 days" description="Settled bills including GST" />
           <div className="h-64 px-2 pb-4">
@@ -81,7 +81,7 @@ export function OverviewPage() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="stagger grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="How guests paid today" />
           {!d ? <Skeleton className="mx-5 mb-5 h-20" /> : d.paymentMix.length === 0 ? <EmptyState title="No payments yet" className="py-8" /> : (

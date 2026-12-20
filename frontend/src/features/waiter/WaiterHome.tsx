@@ -1,93 +1,83 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { BellRing, HandPlatter, Receipt, Users } from 'lucide-react'
-import { get } from '@/lib/api'
-import { minutesSince, money } from '@/lib/format'
-import { useFloor } from '@/lib/queries'
-import type { Area, FloorTable, TableState } from '@/lib/types'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { HandPlatter, Receipt, Users } from 'lucide-react'
+import { toast } from 'sonner'
+import { post, errorMessage } from '@/lib/api'
+import { useAreas, useCalls, useFloor } from '@/lib/queries'
+import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/misc'
+import { EmptyState, ErrorState } from '@/components/ui/misc'
 import { OfflineBanner, OutletPicker, StaffBar } from '@/components/Shell'
+import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, useCallChime, useNow, waitedS } from '@/components/floor/FloorMap'
 
-const STYLE: Record<TableState, { tile: string; label: string }> = {
-  FREE: { tile: 'border-line bg-surface text-ink', label: 'Free' },
-  OCCUPIED: { tile: 'border-brand/30 bg-brand-50 text-brand-700', label: 'Occupied' },
-  READY_TO_SERVE: { tile: 'border-warn bg-warn-50 text-warn ring-2 ring-warn/40', label: 'Food ready' },
-  BILL_REQUESTED: { tile: 'border-info/40 bg-info-50 text-info', label: 'Bill asked' },
-}
-
+/**
+ * Waiter's floor map. A table with a guest calling glows with a 2-minute countdown; tap the middle of
+ * that table when you reach it. Tapping any other table opens it to take or add to the order.
+ */
 export function WaiterHome() {
   const floor = useFloor()
-  const areas = useQuery({ queryKey: ['areas'], queryFn: () => get<Area[]>('/api/areas'), staleTime: 5 * 60_000 })
-  const [area, setArea] = useState('all')
-  const [filter, setFilter] = useState<'all' | 'busy'>('all')
+  const calls = useCalls()
+  const areas = useAreas()
+  const now = useNow()
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const [arrived, setArrived] = useState<Record<string, number>>({})
+  useCallChime(calls.data)
 
-  const tables = useMemo(() => (floor.data ?? []).filter((t) => area === 'all' || t.areaId === area).filter((t) => filter === 'all' || t.state !== 'FREE'), [floor.data, area, filter])
-  const attention = (floor.data ?? []).filter((t) => t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED')
+  const arrive = useMutation({
+    mutationFn: (t: FloorTable) => post<TableCall | null>(`/api/tables/${t.id}/arrive`),
+    onSuccess: (c, t) => {
+      setArrived((a) => ({ ...a, [t.id]: Date.now() }))
+      navigator.vibrate?.(60)
+      toast.success(c?.responseSeconds != null ? `Reached table ${t.label} in ${clock(c.responseSeconds)}` : `Table ${t.label}`)
+      qc.invalidateQueries({ queryKey: ['calls'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  const open = (calls.data ?? []).filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const tables = floor.data ?? []
+  const attention = tables.filter((t) => t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED')
 
   return (
     <div className="flex h-full flex-col">
-      <StaffBar title={<><span>Tables</span><OutletPicker className="w-auto max-w-40" /></>} />
+      <StaffBar title={<><span>Floor</span><OutletPicker className="w-auto max-w-40" /></>} />
       <OfflineBanner />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-4 p-4">
-          {attention.length > 0 && (
-            <div className="space-y-2">
-              {attention.map((t) => (
-                <Link key={t.id} to={`/waiter/table/${t.id}`} className={cn('flex items-center gap-3 rounded-xl border px-4 py-3', t.state === 'READY_TO_SERVE' ? 'border-warn/40 bg-warn-50 text-warn' : 'border-info/30 bg-info-50 text-info')}>
-                  {t.state === 'READY_TO_SERVE' ? <HandPlatter className="size-5" /> : <Receipt className="size-5" />}
-                  <span className="flex-1 text-[15px] font-semibold">Table {t.label}: {t.state === 'READY_TO_SERVE' ? 'food is ready to serve' : 'bill requested'}</span>
-                  <span className="text-sm">Open</span>
-                </Link>
-              ))}
-            </div>
-          )}
+        <div className="mx-auto max-w-5xl space-y-3 p-3 sm:p-4">
+          {open.map((c) => {
+            const w = waitedS(c, now), late = w > CALL_LIMIT_S
+            const t = tables.find((x) => x.id === c.tableId)
+            return (
+              <button key={c.id} onClick={() => t && arrive.mutate(t)} className={cn('ticker-in flex w-full items-center gap-3 rounded-md px-4 py-3 text-left', late ? 'bg-danger text-white' : 'bg-accent text-ink')}>
+                <span className="num flex size-11 shrink-0 items-center justify-center rounded-sm bg-ink text-lg font-extrabold text-paper">{c.tableLabel}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">{reasonLabel(c.reason)}</span>
+                  <span className="block text-xs opacity-80">Tap here or the table when you reach it</span>
+                </span>
+                <span className="num text-xl font-extrabold">{late ? `+${clock(w - CALL_LIMIT_S)}` : clock(CALL_LIMIT_S - w)}</span>
+              </button>
+            )
+          })}
+          {attention.map((t) => (
+            <Link key={t.id} to={`/waiter/table/${t.id}`} className={cn('flex items-center gap-3 rounded-md border px-4 py-2.5', t.state === 'READY_TO_SERVE' ? 'border-ok/40 bg-ok-50 text-ok' : 'border-info/30 bg-info-50 text-info')}>
+              {t.state === 'READY_TO_SERVE' ? <HandPlatter className="size-5" /> : <Receipt className="size-5" />}
+              <span className="flex-1 text-[15px] font-semibold">Table {t.label}: {t.state === 'READY_TO_SERVE' ? 'food is ready to serve' : 'bill requested'}</span>
+            </Link>
+          ))}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {[{ id: 'all', name: 'All areas' }, ...(areas.data ?? [])].map((a) => (
-              <button key={a.id} onClick={() => setArea(a.id)} className={cn('h-10 rounded-full border px-4 text-sm font-medium', area === a.id ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink-2')}>{a.name}</button>
-            ))}
-            <button onClick={() => setFilter(filter === 'all' ? 'busy' : 'all')} className={cn('ml-auto h-10 rounded-full border px-4 text-sm font-medium', filter === 'busy' ? 'border-brand bg-brand-50 text-brand-700' : 'border-line bg-surface text-ink-2')}>
-              {filter === 'busy' ? 'Showing busy' : 'Busy only'}
-            </button>
-          </div>
-
-          {floor.error ? <ErrorState error={floor.error} onRetry={() => floor.refetch()} /> : floor.isLoading ? (
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">{Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
+          {floor.error ? <ErrorState error={floor.error} onRetry={() => floor.refetch()} /> : floor.isLoading || !areas.data ? (
+            <div className="flex flex-wrap gap-3 p-2">{Array.from({ length: 9 }, (_, i) => <div key={i} className="drop-in size-24 rounded-md border-2 border-dashed border-ink/20" style={{ animationDelay: `${i * 60}ms` }} />)}</div>
           ) : tables.length === 0 ? (
-            <EmptyState icon={<Users />} title={filter === 'busy' ? 'No busy tables' : 'No tables yet'} body={filter === 'busy' ? undefined : 'Ask the owner to add tables in the console.'} />
+            <EmptyState icon={<Users />} title="No tables yet" body="Ask the owner to add tables in the console." />
           ) : (
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
-              {tables.map((t) => <TableTile key={t.id} t={t} />)}
-            </div>
+            <FloorMap tables={tables} areas={areas.data} calls={calls.data ?? []} now={now} arrived={arrived}
+              onTap={(t, call) => (call ? arrive.mutate(t) : nav(`/waiter/table/${t.id}`))} />
           )}
-
-          <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-xs text-ink-3">
-            {(Object.keys(STYLE) as TableState[]).map((s) => <span key={s} className="flex items-center gap-1.5"><span className={cn('size-3 rounded border', STYLE[s].tile)} />{STYLE[s].label}</span>)}
-          </div>
+          <FloorLegend className="pt-1" />
         </div>
       </div>
     </div>
-  )
-}
-
-function TableTile({ t }: { t: FloorTable }) {
-  const s = STYLE[t.state]
-  return (
-    <Link to={`/waiter/table/${t.id}`} className={cn('relative flex h-28 flex-col justify-between rounded-xl border p-3 shadow-card transition-transform active:scale-95', s.tile)}>
-      <div className="flex items-start justify-between">
-        <span className="text-xl font-semibold">{t.label}</span>
-        {t.state === 'READY_TO_SERVE' && <BellRing className="size-5 animate-pulse" />}
-      </div>
-      {t.state === 'FREE' ? (
-        <span className="flex items-center gap-1 text-xs text-ink-3"><Users className="size-3.5" />{t.seats}</span>
-      ) : (
-        <div className="text-xs">
-          <p className="num font-semibold">{money(t.total)}</p>
-          <p className="opacity-80">{t.since ? `${minutesSince(t.since)} min` : ''}{t.guests ? ` · ${t.guests} pax` : ''}</p>
-        </div>
-      )}
-    </Link>
   )
 }
