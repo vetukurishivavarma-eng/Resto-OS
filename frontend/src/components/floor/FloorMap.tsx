@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { money } from '@/lib/format'
 import { chime } from '@/lib/chime'
-import type { Area, CallReason, FloorTable, TableCall } from '@/lib/types'
+import type { Area, CallReason, FloorTable, TableCall, WaitKind } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /** A waiter should reach a calling table within this many seconds. */
@@ -12,6 +12,24 @@ export function useNow(ms = 1000) {
   useEffect(() => { const i = window.setInterval(() => setNow(Date.now()), ms); return () => window.clearInterval(i) }, [ms])
   return now
 }
+
+/**
+ * How long a seated table may wait for each thing before it shows as late.
+ * ponytail: fixed here; move to outlet settings if restaurants want their own targets.
+ */
+export const WAIT_LIMIT_S: Record<WaitKind, number> = { ORDER: 120, SERVE: 120, BILL: 300, FOOD: 20 * 60 }
+export const waitLabel = (k: WaitKind) => ({ ORDER: 'Waiting to order', FOOD: 'Waiting for food', SERVE: 'Food ready, not served', BILL: 'Waiting for the bill' })[k]
+const waitTag = (k: WaitKind) => ({ ORDER: 'ORDER', FOOD: 'FOOD', SERVE: 'SERVE', BILL: 'BILL' })[k]
+
+/** What a seated table is waiting on, for how long, and whether that's over the limit. */
+export function tableWait(t: FloorTable, now: number) {
+  if (!t.waitingFor || !t.waitingSince) return null
+  const seconds = Math.max(0, (now - new Date(t.waitingSince).getTime()) / 1000)
+  const limit = WAIT_LIMIT_S[t.waitingFor]
+  return { kind: t.waitingFor, seconds, limit, late: seconds > limit }
+}
+
+const mins = (s: number) => (s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`)
 
 export const clock = (s: number) => `${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, '0')}`
 export const reasonLabel = (r: CallReason) => ({ ORDER: 'Wants to order', HELP: 'Needs help', BILL: 'Wants the bill' })[r]
@@ -84,7 +102,7 @@ export function FloorLegend({ className }: { className?: string }) {
   return (
     <div className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2', className)}>
       {item('#FBF8F2', 'Free', LINE)}{item(INK, 'Seated')}{item(OK, 'Food ready')}{item(INFO, 'Bill asked')}
-      {item(PAPER, 'Calling a waiter', ACCENT)}{item(PAPER, 'Waited over 2 min', DANGER)}
+      {item(PAPER, 'Calling a waiter', ACCENT)}{item(PAPER, 'Kept waiting too long', DANGER)}
     </div>
   )
 }
@@ -95,7 +113,8 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
   const round = t.seats <= 2
   const hw = round ? 30 : wide ? (W - 84) / 2 : 38, hh = round ? 30 : 36
   const waited = call ? waitedS(call, now) : 0
-  const late = !!call && waited > CALL_LIMIT_S
+  const wait = call ? null : tableWait(t, now)
+  const late = (!!call && waited > CALL_LIMIT_S) || !!wait?.late
   const justArrived = arrivedAt && now - arrivedAt < 1800
   const guests = t.state === 'FREE' ? (call ? Math.min(2, t.seats) : 0) : Math.min(t.guests ?? Math.max(1, Math.ceil(t.seats / 2)), t.seats)
   const fill = t.state === 'FREE' ? '#FBF8F2' : t.state === 'READY_TO_SERVE' ? OK : t.state === 'BILL_REQUESTED' ? INFO : INK
@@ -107,13 +126,13 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
   })
   const arcR = Math.max(hw, hh) + 40
   const left = Math.max(0, 1 - waited / CALL_LIMIT_S)
-  const mins = t.since ? Math.max(0, Math.floor((now - new Date(t.since).getTime()) / 60000)) : 0
+  const seatedMin = t.since ? Math.max(0, Math.floor((now - new Date(t.since).getTime()) / 60000)) : 0
 
   return (
     <svg viewBox={`0 0 ${W} ${H + 12}`} width={W * 0.78} height={(H + 12) * 0.78} className="block overflow-visible" aria-hidden
       style={late ? { animation: 'shake 2.2s ease-in-out infinite' } : undefined}>
       {/* calling: radiating rings + countdown arc */}
-      {call && [0, 0.9].map((d) => (
+      {(call || wait?.late) && [0, 0.9].map((d) => (
         <circle key={d} cx={cx} cy={cy} r={Math.max(hw, hh) + 14} fill="none" stroke={tone} strokeWidth={3}
           style={{ ...fillBox, animation: `call-ring ${late ? 1 : 1.8}s ease-out ${d}s infinite` }} />
       ))}
@@ -134,11 +153,11 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
       ))}
       {/* table top */}
       {round
-        ? <circle cx={cx} cy={cy} r={hw} fill={fill} stroke={call ? tone : t.state === 'FREE' ? LINE : 'none'} strokeWidth={call ? 3 : 1.5} />
-        : <rect x={cx - hw} y={cy - hh} width={hw * 2} height={hh * 2} rx={8} fill={fill} stroke={call ? tone : t.state === 'FREE' ? LINE : 'none'} strokeWidth={call ? 3 : 1.5} />}
+        ? <circle cx={cx} cy={cy} r={hw} fill={fill} stroke={call || late ? tone : t.state === 'FREE' ? LINE : 'none'} strokeWidth={call || late ? 3 : 1.5} />
+        : <rect x={cx - hw} y={cy - hh} width={hw * 2} height={hh * 2} rx={8} fill={fill} stroke={call || late ? tone : t.state === 'FREE' ? LINE : 'none'} strokeWidth={call || late ? 3 : 1.5} />}
       {/* seated guests, seen from above */}
       {seats.slice(0, guests).map((s, i) => {
-        const skin = late ? DANGER : call ? '#B7791F' : '#6B5E4B'
+        const skin = late ? DANGER : call ? '#B7791F' : t.state === 'FREE' ? '#6B5E4B' : '#7A6D58'
         return (
           <g key={i} style={{ ...fillBox, animation: late ? undefined : `breathe ${3 + (i % 3) * 0.4}s ease-in-out ${i * 0.3}s infinite` }}>
             <ellipse cx={s.gx} cy={s.gy} rx={11} ry={7} fill={skin} opacity={0.35} transform={`rotate(${(s.a * 180) / Math.PI + 90} ${s.gx} ${s.gy})`} />
@@ -161,7 +180,7 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
       <text x={cx} y={t.state === 'FREE' || t.state === 'READY_TO_SERVE' ? cy + 6 : cy + 1} textAnchor="middle" fontFamily="JetBrains Mono Variable, monospace" fontWeight={800} fontSize={18} fill={text}>{t.label}</text>
       {t.state === 'FREE' && !call && <text x={cx} y={cy + 22} textAnchor="middle" fontSize={10} fill="#847B6C" fontFamily="JetBrains Mono Variable, monospace">{t.seats} seats</text>}
       {(t.state === 'OCCUPIED' || t.state === 'BILL_REQUESTED') && (
-        <text x={cx} y={cy + 17} textAnchor="middle" fontSize={10} fill={PAPER} opacity={0.75} fontFamily="JetBrains Mono Variable, monospace">{money(t.total)} · {mins}m</text>
+        <text x={cx} y={cy + 17} textAnchor="middle" fontSize={10} fill={PAPER} opacity={0.75} fontFamily="JetBrains Mono Variable, monospace">{money(t.total)} · {seatedMin}m</text>
       )}
       {t.state === 'BILL_REQUESTED' && !call && (
         <g style={{ animation: 'bob 1.4s ease-in-out infinite' }}>
@@ -176,6 +195,14 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
           <rect x={cx - 44} y={0} width={88} height={20} rx={3} fill={tone} />
           <text x={cx} y={14} textAnchor="middle" fontSize={11} fontWeight={800} fill={late ? '#fff' : INK} fontFamily="JetBrains Mono Variable, monospace">
             {late ? `+${clock(waited - CALL_LIMIT_S)} LATE` : `${call.reason === 'BILL' ? 'BILL' : call.reason === 'ORDER' ? 'ORDER' : 'HELP'} ${clock(CALL_LIMIT_S - waited)}`}
+          </text>
+        </g>
+      )}
+      {wait && (
+        <g style={{ ...fillBox, animation: 'pop .35s ease-out both' }}>
+          <rect x={cx - 44} y={0} width={88} height={20} rx={3} fill={wait.late ? DANGER : PAPER} stroke={wait.late ? DANGER : INK} strokeWidth={1.5} />
+          <text x={cx} y={14} textAnchor="middle" fontSize={11} fontWeight={800} fill={wait.late ? '#fff' : INK} fontFamily="JetBrains Mono Variable, monospace">
+            {waitTag(wait.kind)} {mins(wait.seconds)}{wait.late ? ' LATE' : ''}
           </text>
         </g>
       )}

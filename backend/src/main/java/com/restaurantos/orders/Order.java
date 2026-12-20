@@ -31,6 +31,7 @@ public class Order {
     public Integer guests;
     public String notes;
     public boolean billRequested;
+    public Instant billRequestedAt;
     public String discountType;   // PERCENT | FLAT
     public BigDecimal discountValue = BigDecimal.ZERO;
     public String discountReason;

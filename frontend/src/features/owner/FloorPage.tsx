@@ -9,7 +9,7 @@ import { useAreas, useCalls, useFloor } from '@/lib/queries'
 import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Card, ErrorState } from '@/components/ui/misc'
-import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, useCallChime, useNow, waitedS } from '@/components/floor/FloorMap'
+import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, tableWait, useCallChime, useNow, waitLabel, waitedS } from '@/components/floor/FloorMap'
 
 /** Owner's live view of the dining room: who is seated, who is waiting for a waiter, and how fast staff respond. */
 export function FloorPage() {
@@ -43,6 +43,7 @@ export function FloorPage() {
   const seated = tables.filter((t) => t.state !== 'FREE')
   const guests = seated.reduce((s, t) => s + (t.guests ?? 0), 0)
   const sel = tables.find((t) => t.id === selected)
+  const lateTables = tables.map((t) => ({ t, w: tableWait(t, now) })).filter((x) => x.w?.late).sort((a, b) => b.w!.seconds - a.w!.seconds)
 
   if (floor.error) return <ErrorState error={floor.error} onRetry={() => floor.refetch()} />
 
@@ -50,10 +51,10 @@ export function FloorPage() {
     <div className="space-y-5">
       <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-5">
         <Tile label="Waiting for a waiter" value={open.length} tone={open.length ? (lateNow ? 'danger' : 'accent') : undefined} sub={lateNow ? `${lateNow} over 2 min` : open.length ? 'within 2 min' : 'nobody waiting'} />
-        <Tile label="Tables seated" value={`${seated.length}/${tables.length}`} sub={`${guests} guests in`} />
+        <Tile label="Tables kept waiting" value={lateTables.length} tone={lateTables.length ? 'danger' : undefined} sub={lateTables.length ? `longest ${Math.floor(lateTables[0].w!.seconds / 60)} min` : `${seated.length}/${tables.length} seated, all fine`} />
         <Tile label="Avg response today" value={avg == null ? '—' : clock(avg)} sub={`${done.length} call${done.length === 1 ? '' : 's'} answered`} />
         <Tile label="Answered in 2 min" value={onTime == null ? '—' : `${onTime}%`} tone={onTime != null && onTime < 80 ? 'danger' : undefined} sub="target 100%" />
-        <Tile label="Running bills" value={money(seated.reduce((s, t) => s + (t.total ?? 0), 0))} sub="on seated tables" />
+        <Tile label="Running bills" value={money(seated.reduce((s, t) => s + (t.total ?? 0), 0))} sub={`${seated.length} tables · ${guests} guests`} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
@@ -84,10 +85,26 @@ export function FloorPage() {
                   <Row k="Guests" v={String(sel.guests ?? '—')} />
                   <Row k="Seated for" v={sel.since ? `${Math.floor((now - new Date(sel.since).getTime()) / 60000)} min` : '—'} />
                   <Row k="Bill so far" v={money(sel.total)} />
+                  {tableWait(sel, now) && <Row k={waitLabel(tableWait(sel, now)!.kind)} v={`${Math.floor(tableWait(sel, now)!.seconds / 60)} min`} />}
                   {sel.readyTickets > 0 && <p className="flex items-center gap-1.5 pt-1 font-semibold text-ok"><HandPlatter className="size-4" />Food ready to serve</p>}
                 </dl>
               )}
               <Link to="/waiter" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold underline decoration-accent decoration-2 underline-offset-4">Open waiter app <ExternalLink className="size-3" /></Link>
+            </Card>
+          )}
+
+          {lateTables.length > 0 && (
+            <Card className="rise-in overflow-hidden border-danger">
+              <div className="bg-danger px-4 py-2.5 text-white"><span className="eyebrow">Kept waiting too long</span></div>
+              <ul className="divide-y divide-dashed divide-line">
+                {lateTables.map(({ t, w }) => (
+                  <li key={t.id} className="flex items-center gap-3 bg-danger-50 px-4 py-2.5 text-sm">
+                    <span className="num flex size-9 shrink-0 items-center justify-center rounded-sm bg-danger text-xs font-bold text-white">{t.label}</span>
+                    <span className="min-w-0 flex-1"><span className="block font-medium">{waitLabel(w!.kind)}</span><span className="block text-xs text-ink-3">target {Math.round(w!.limit / 60)} min</span></span>
+                    <span className="num text-xs font-bold text-danger">{Math.floor(w!.seconds / 60)} min</span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
 
