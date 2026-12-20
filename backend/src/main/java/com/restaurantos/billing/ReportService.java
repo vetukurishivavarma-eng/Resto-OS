@@ -32,6 +32,10 @@ public class ReportService {
     public record DayPoint(LocalDate day, long orders, BigDecimal sales) {}
     /** Sales by where the order came from. commission = platform's cut at the % saved on each order; net = sales - commission. */
     public record ChannelTotal(String channel, long orders, BigDecimal sales, BigDecimal commission, BigDecimal net) {}
+    /** Kitchen speed per dish: average minutes from KOT to ready, against the dish's prep time. */
+    public record DishSpeed(String name, long tickets, double avgMinutes, int targetMinutes, long late) {}
+    public record HourSpeed(int hour, long tickets, double avgMinutes, long late) {}
+    public record KitchenSpeed(List<DishSpeed> dishes, List<HourSpeed> hours) {}
     public record OutletTotal(UUID outletId, String name, long orders, BigDecimal sales) {}
 
     public record DayClose(LocalDate date, String outletName, long completedOrders, long cancelledOrders, BigDecimal cancelledValue,
@@ -116,6 +120,27 @@ public class ReportService {
     private List<MethodTotal> methods(String sql, MapSqlParameterSource p) {
         return db.query(sql, p, (rs, i) -> new MethodTotal(rs.getString("method"), rs.getLong("n"), rs.getBigDecimal("amt")));
     }
+
+    public KitchenSpeed kitchen(Ctx ctx, int days) {
+        ctx.require(Perm.REPORTS_VIEW);
+        var p = new MapSqlParameterSource("outlet", ctx.outlet()).addValue("tz", zone.getId())
+                .addValue("from", Timestamp.from(LocalDate.now(zone).minusDays(Math.max(1, Math.min(days, 90)) - 1L).atStartOfDay(zone).toInstant()));
+        String base = """
+                from kitchen_ticket k join kitchen_ticket_item ki on ki.ticket_id = k.id
+                join order_item oi on oi.id = ki.order_item_id left join menu_item m on m.id = oi.menu_item_id
+                where k.outlet_id = :outlet and k.created_at >= :from and k.ready_at is not null and not ki.cancelled""";
+        var dishes = db.query("select oi.item_name, count(distinct k.id) n, avg(extract(epoch from k.ready_at - k.created_at) / 60) av, " +
+                        "max(coalesce(m.prep_minutes, 15)) tgt, count(distinct k.id) filter (where k.ready_at - k.created_at > make_interval(mins => coalesce(m.prep_minutes, 15))) late " +
+                        base + " group by oi.item_name order by av desc limit 30", p,
+                (rs, i) -> new DishSpeed(rs.getString(1), rs.getLong(2), round1(rs.getDouble(3)), rs.getInt(4), rs.getLong(5)));
+        var hours = db.query("select extract(hour from k.created_at at time zone :tz)::int h, count(*) n, avg(extract(epoch from k.ready_at - k.created_at) / 60) av, " +
+                        "count(*) filter (where k.ready_at - k.created_at > make_interval(mins => k.target_minutes)) late " +
+                        "from kitchen_ticket k where k.outlet_id = :outlet and k.created_at >= :from and k.ready_at is not null group by 1 order by 1", p,
+                (rs, i) -> new HourSpeed(rs.getInt(1), rs.getLong(2), round1(rs.getDouble(3)), rs.getLong(4)));
+        return new KitchenSpeed(dishes, hours);
+    }
+
+    private static double round1(double v) { return Math.round(v * 10) / 10.0; }
 
     private List<ChannelTotal> channels(String scope, MapSqlParameterSource p) {
         return db.query("select o.channel, count(*) n, sum(o.total) v, round(sum(o.total * o.commission_pct / 100), 2) c from orders o where " + scope +

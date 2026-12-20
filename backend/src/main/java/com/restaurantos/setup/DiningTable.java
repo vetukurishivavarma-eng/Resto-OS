@@ -19,6 +19,8 @@ public class DiningTable {
     public int seats = 4;
     public boolean active = true;
     public int sortOrder;
+    /** Waiter whose section this table is in (calls go to them first). */
+    public UUID waiterId;
     /** Secret in the table's QR link; whoever has it can see the menu and call a waiter to this table. */
     public String publicToken = java.util.HexFormat.of().formatHex(randomBytes());
     public Instant createdAt = Instant.now();

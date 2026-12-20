@@ -11,6 +11,8 @@ import java.util.UUID;
 public class Tenant {
     @Id @GeneratedValue(strategy = GenerationType.UUID) public UUID id;
     public String name;
+    /** End of the free trial for self-service sign-ups; null = no trial (paying or demo). */
+    public Instant trialEndsAt;
     public Instant createdAt = Instant.now();
     public Instant updatedAt = Instant.now();
 

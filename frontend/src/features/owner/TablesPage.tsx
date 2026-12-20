@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LayoutGrid, Pencil, Plus, QrCode, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { del, get, post, put, errorMessage } from '@/lib/api'
-import type { Area, DiningTable } from '@/lib/types'
+import type { Area, DiningTable, Staff } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Dialog, confirm } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/form'
@@ -16,6 +16,14 @@ export function TablesPage() {
   const [edit, setEdit] = useState<DiningTable | 'new' | null>(null)
   const [bulk, setBulk] = useState(false)
   const [area, setArea] = useState<Area | 'new' | null>(null)
+  const staff = useQuery({ queryKey: ['staff'], queryFn: () => get<Staff[]>('/api/staff'), retry: false })
+  const waiters = (staff.data ?? []).filter((u) => u.active && (u.role === 'WAITER' || u.role === 'MANAGER'))
+  const waiterName = (id?: string) => waiters.find((w) => w.id === id)?.name
+  const assign = useMutation({
+    mutationFn: (p: { list: DiningTable[]; waiterId: string }) => Promise.all(p.list.map((t) => put(`/api/tables/${t.id}`, { label: t.label, seats: t.seats, areaId: t.areaId ?? null, sortOrder: t.sortOrder, waiterId: p.waiterId || null }))),
+    onSuccess: () => { refresh(); toast.success('Section updated. Calls from these tables go to that waiter first.') },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['tables'] }); qc.invalidateQueries({ queryKey: ['floor'] }); qc.invalidateQueries({ queryKey: ['areas'] }) }
 
   if (tables.error) return <ErrorState error={tables.error} onRetry={() => tables.refetch()} />
@@ -36,31 +44,43 @@ export function TablesPage() {
       ) : groups.map(({ area: a, tables: list }) => (
         <Card key={a.id || 'none'}>
           <CardHeader title={a.name} description={`${list.length} tables · ${list.reduce((s, t) => s + t.seats, 0)} seats`}
-            action={a.id ? <Button variant="ghost" size="sm" onClick={() => setArea(a)}><Pencil />Edit</Button> : undefined} />
+            action={<div className="flex items-center gap-2">
+              {waiters.length > 0 && list.length > 0 && (
+                <Select aria-label={`Waiter for ${a.name}`} className="h-8 w-44 text-xs" value={list.every((t) => t.waiterId === list[0].waiterId) ? list[0].waiterId ?? '' : '~'}
+                  onChange={(e) => e.target.value !== '~' && assign.mutate({ list, waiterId: e.target.value })}>
+                  <option value="~" disabled>Mixed sections</option>
+                  <option value="">Section: anyone</option>
+                  {waiters.map((w) => <option key={w.id} value={w.id}>Section: {w.name}</option>)}
+                </Select>
+              )}
+              {a.id && <Button variant="ghost" size="sm" onClick={() => setArea(a)}><Pencil />Edit</Button>}
+            </div>} />
           <div className="grid grid-cols-3 gap-2 px-5 pb-5 sm:grid-cols-5 lg:grid-cols-8">
             {list.length === 0 && <p className="col-span-full text-sm text-ink-3">No tables in this area.</p>}
             {list.map((t) => (
               <button key={t.id} onClick={() => setEdit(t)} className="flex h-20 flex-col items-center justify-center rounded-xl border border-line bg-subtle hover:border-brand">
                 <span className="text-lg font-semibold">{t.label}</span>
                 <span className="flex items-center gap-1 text-xs text-ink-3"><Users className="size-3" />{t.seats}</span>
+                {waiterName(t.waiterId) && <span className="max-w-full truncate px-1 text-[10px] text-ink-2">{waiterName(t.waiterId)}</span>}
               </button>
             ))}
           </div>
         </Card>
       ))}
-      {edit && <TableDialog table={edit === 'new' ? undefined : edit} areas={areas.data ?? []} onClose={() => setEdit(null)} onDone={refresh} />}
+      {edit && <TableDialog table={edit === 'new' ? undefined : edit} areas={areas.data ?? []} waiters={waiters} onClose={() => setEdit(null)} onDone={refresh} />}
       {bulk && <BulkDialog areas={areas.data ?? []} onClose={() => setBulk(false)} onDone={refresh} />}
       {area && <AreaDialog area={area === 'new' ? undefined : area} onClose={() => setArea(null)} onDone={refresh} />}
     </div>
   )
 }
 
-function TableDialog({ table, areas, onClose, onDone }: { table?: DiningTable; areas: Area[]; onClose: () => void; onDone: () => void }) {
+function TableDialog({ table, areas, waiters, onClose, onDone }: { table?: DiningTable; areas: Area[]; waiters: Staff[]; onClose: () => void; onDone: () => void }) {
+  const [waiterId, setWaiterId] = useState(table?.waiterId ?? '')
   const [label, setLabel] = useState(table?.label ?? '')
   const [seats, setSeats] = useState(String(table?.seats ?? 4))
   const [areaId, setAreaId] = useState(table?.areaId ?? areas[0]?.id ?? '')
   const save = useMutation({
-    mutationFn: () => { const b = { label, seats: Number(seats), areaId: areaId || null, sortOrder: table?.sortOrder }; return table ? put(`/api/tables/${table.id}`, b) : post('/api/tables', b) },
+    mutationFn: () => { const b = { label, seats: Number(seats), areaId: areaId || null, sortOrder: table?.sortOrder, waiterId: waiterId || null }; return table ? put(`/api/tables/${table.id}`, b) : post('/api/tables', b) },
     onSuccess: () => { onDone(); onClose() }, onError: (e) => toast.error(errorMessage(e)),
   })
   const remove = useMutation({ mutationFn: () => del(`/api/tables/${table!.id}`), onSuccess: () => { onDone(); onClose() }, onError: (e) => toast.error(errorMessage(e)) })
@@ -74,6 +94,7 @@ function TableDialog({ table, areas, onClose, onDone }: { table?: DiningTable; a
         <Field label="Label">{(id) => <Input id={id} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={20} placeholder="T1" />}</Field>
         <Field label="Seats">{(id) => <Input id={id} inputMode="numeric" value={seats} onChange={(e) => setSeats(e.target.value)} />}</Field>
         <Field label="Area" className="col-span-2">{(id) => <Select id={id} value={areaId} onChange={(e) => setAreaId(e.target.value)}><option value="">No area</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>}</Field>
+        {waiters.length > 0 && <Field label="Waiter's section" className="col-span-2" hint="Calls from this table go to this waiter first, then to everyone if not answered in time.">{(id) => <Select id={id} value={waiterId} onChange={(e) => setWaiterId(e.target.value)}><option value="">Anyone</option>{waiters.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}</Field>}
       </div>
     </Dialog>
   )

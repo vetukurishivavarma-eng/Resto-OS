@@ -255,7 +255,96 @@ class Phase1FlowTest {
         assertEquals("W", arrived.get("arrivedBy").asText());
         assertTrue(arrived.get("responseSeconds").asInt() >= 0);
         assertEquals(403, call(post("/api/tables/" + tableId + "/arrive"), kitchen, null).status());
-        assertEquals("ORDER", ok(get("/api/public/t/" + token), null, null).get("call").get("reason").asText()); // guest sees "waiter is here"
+        // scanning the table QR while logged in = arriving (no NFC needed)
+        String second = ok(post("/api/public/t/" + token + "/call"), null, Map.of("reason", "HELP")).get("id").asText();
+        assertEquals(403, call(post("/api/tables/scan/" + token), kitchen, null).status());
+        var scan = ok(post("/api/tables/scan/" + token), waiter, null);
+        assertEquals(tableId, scan.get("tableId").asText());
+        assertEquals(second, scan.get("call").get("id").asText());
+        assertTrue(scan.get("call").get("arrivedAt").isTextual());
+        assertFalse(ok(post("/api/tables/scan/" + token), waiter, null).hasNonNull("call")); // nothing open: still fine
+        assertEquals("HELP", ok(get("/api/public/t/" + token), null, null).get("call").get("reason").asText()); // guest sees "waiter is here" for the latest call
+    }
+
+    @Test
+    void guestOrdersFromTableRatesTheBillAndEarnsPoints() throws Exception {
+        var table = ok(get("/api/tables"), owner, null).get(1);
+        String token = table.get("publicToken").asText(), tableId = table.get("id").asText();
+        ok(put("/api/restaurant"), owner, Map.of("name", "Test Dhaba", "googleReviewUrl", "https://g.page/r/test-review"));
+        assertEquals(400, call(put("/api/restaurant"), owner, Map.of("name", "Test Dhaba", "googleReviewUrl", "javascript:alert(1)")).status());
+
+        // guest orders from the QR: lands on the bill, not in the kitchen, and rings the waiter
+        var page = ok(post("/api/public/t/" + token + "/order"), null, Map.of("items", List.of(line(lassiId, null, 2)), "clientRequestId", "qr-1", "guests", 2));
+        assertTrue(page.get("order").get("waitingToConfirm").asBoolean());
+        assertEquals("ORDER", page.get("call").get("reason").asText());
+        assertEquals("ORDER", waitingFor(tableId));
+        String orderId = jdbc.queryForObject("select id::text from orders where table_id = ?::uuid and status <> 'COMPLETED'", String.class, tableId);
+        assertEquals("TABLE_QR", ok(get("/api/orders/" + orderId), waiter, null).get("source").asText());
+        assertEquals(0, jdbc.queryForObject("select count(*) from kitchen_ticket where order_id = ?::uuid", Integer.class, orderId));
+        ok(post("/api/public/t/" + token + "/order"), null, Map.of("items", List.of(line(naanId, null, 1)))); // more, same bill
+        ok(post("/api/orders/" + orderId + "/kot"), waiter, Map.of());                                       // waiter confirms
+        assertEquals("FOOD", waitingFor(tableId));
+        assertFalse(ok(get("/api/public/t/" + token), null, null).get("order").get("waitingToConfirm").asBoolean());
+        assertEquals(400, call(post("/api/public/t/" + token + "/feedback"), null, Map.of("rating", 5)).status()); // nothing paid yet
+
+        // paid with a phone number: a visit and points for the regular
+        jdbc.update("update orders set customer_phone = '+91 98480 11111' where id = ?::uuid", orderId);
+        double total = ok(post("/api/orders/" + orderId + "/bill"), cashier, null).get("order").get("total").asDouble();
+        ok(post("/api/orders/" + orderId + "/settle"), cashier, Map.of("payments", List.of(Map.of("method", "UPI", "amount", total))));
+        var regular = ok(get("/api/customers"), owner, null).get(0);
+        assertEquals("9848011111", regular.get("phone").asText());
+        assertEquals(1, regular.get("visits").asInt());
+        assertEquals((int) (total / 100), regular.get("points").asInt());
+        assertEquals(403, call(get("/api/customers"), waiter, null).status());
+
+        // feedback: offered after the bill, once; 4-5 stars get the review link, low ratings stay private
+        assertEquals(orderId, ok(get("/api/public/t/" + token), null, null).get("feedbackOrderId").asText());
+        assertEquals("https://g.page/r/test-review", ok(post("/api/public/t/" + token + "/feedback"), null, Map.of("rating", 5, "comment", "Lovely")).get("googleReviewUrl").asText());
+        assertEquals(409, call(post("/api/public/t/" + token + "/feedback"), null, Map.of("rating", 1)).status());
+        assertEquals(5.0, ok(get("/api/feedback"), owner, null).get("average").asDouble());
+    }
+
+    @Test
+    void onlineOrderingPortionsBookingsAndDemoGuards() throws Exception {
+        var o = ok(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "onlineOrdering", true, "upiId", "testdhaba@okicici"));
+        String shop = jdbc.queryForObject("select public_token from outlet where id = ?::uuid", String.class, outlet);
+        assertEquals("testdhaba@okicici", ok(get("/api/public/o/" + shop), null, null).get("upiId").asText());
+        assertEquals(400, call(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "upiId", "not a upi")).status());
+        var placed = ok(post("/api/public/o/" + shop + "/order"), null, Map.of("type", "TAKEAWAY", "name", "Guest", "phone", "9848022222",
+                "items", List.of(line(naanId, null, 2)), "clientRequestId", "web-1"));
+        assertEquals("RECEIVED", placed.get("status").asText());
+        assertEquals("ONLINE", ok(get("/api/orders/" + placed.get("id").asText()), cashier, null).get("source").asText());
+        assertEquals(400, call(post("/api/public/o/" + shop + "/order"), null, Map.of("type", "DELIVERY", "name", "G", "phone", "9848022222",
+                "items", List.of(line(naanId, null, 1)), "clientRequestId", "web-2")).status()); // no address
+        ok(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "onlineOrdering", false));
+        assertEquals(404, call(get("/api/public/o/" + shop), null, null).status());
+
+        // portions board: counts down per KOT, sells out at zero
+        var lassi = ok(get("/api/menu"), owner, null).get("items");
+        JsonNode l = null;
+        for (var i : lassi) if (i.get("id").asText().equals(lassiId)) l = i;
+        ok(put("/api/menu/items/" + lassiId), owner, Map.of("categoryId", l.get("categoryId").asText(), "name", "Sweet Lassi", "price", 90, "stockLeft", 2, "prepMinutes", 5));
+        assertEquals(409, call(post("/api/orders"), cashier, Map.of("type", "TAKEAWAY", "items", List.of(line(lassiId, null, 3)))).status());
+        ok(post("/api/orders"), cashier, Map.of("type", "TAKEAWAY", "sendToKitchen", true, "items", List.of(line(lassiId, null, 2))));
+        assertEquals(409, call(post("/api/orders"), cashier, Map.of("type", "TAKEAWAY", "items", List.of(line(lassiId, null, 1)))).status());
+        assertEquals(5, jdbc.queryForObject("select k.target_minutes from kitchen_ticket k join kitchen_ticket_item i on i.ticket_id = k.id join order_item oi on oi.id = i.order_item_id where oi.menu_item_id = ?::uuid order by k.created_at desc limit 1", Integer.class, lassiId));
+        ok(put("/api/menu/items/" + lassiId), owner, Map.of("categoryId", l.get("categoryId").asText(), "name", "Sweet Lassi", "price", 90, "available", true));
+        assertNotNull(ok(get("/api/reports/kitchen"), owner, null).get("hours"));
+
+        // bookings and waitlist
+        assertEquals(400, call(post("/api/reservations"), waiter, Map.of("kind", "BOOKING", "name", "R", "partySize", 4)).status()); // no time
+        String w = ok(post("/api/reservations"), waiter, Map.of("kind", "WAITLIST", "name", "Walk-in", "phone", "9848033333", "partySize", 3)).get("id").asText();
+        ok(post("/api/reservations/" + w + "/status"), waiter, Map.of("status", "SEATED", "tableId", tableIds.get(3)));
+        assertEquals("SEATED", ok(get("/api/reservations"), waiter, null).get(0).get("status").asText());
+        assertEquals(403, call(get("/api/reservations"), kitchen, null).status());
+
+        assertTrue(ok(get("/api/table-calls/leaderboard"), owner, null).isArray());
+        assertEquals(404, call(post("/api/demo/rush"), owner, null).status()); // only the demo restaurant
+        assertEquals(404, call(get("/api/platform/demo-requests"), null, null).status()); // no admin key configured
+        ok(post("/api/public/demo-request"), null, Map.of("name", "A", "restaurant", "B", "phone", "9848044444"));
+        String fresh = ok(post("/api/auth/signup"), null, Map.of("restaurantName", "Trial", "ownerName", "T", "username", "trial@test.local", "password", "secret123"))
+                .get("user").get("restaurant").get("trialEndsAt").asText();
+        assertTrue(fresh.startsWith("20"));
     }
 
     @Test

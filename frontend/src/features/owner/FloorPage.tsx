@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ExternalLink, HandPlatter, Volume2, VolumeX } from 'lucide-react'
+import { CalendarClock, Check, ExternalLink, Flame, Globe, HandPlatter, PackageOpen, QrCode, Trophy, Volume2, VolumeX } from 'lucide-react'
 import { toast } from 'sonner'
 import { post, errorMessage } from '@/lib/api'
 import { money, time } from '@/lib/format'
-import { useAreas, useCalls, useFloor } from '@/lib/queries'
+import { useAreas, useBookings, useCalls, useFloor, useLeaderboard, useMenu, useOpenOrders } from '@/lib/queries'
+import { useAuth } from '@/lib/auth'
+import { Button } from '@/components/ui/button'
 import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Card, ErrorState } from '@/components/ui/misc'
@@ -23,6 +25,17 @@ export function FloorPage() {
   const [selected, setSelected] = useState<string>()
   const [arrived, setArrived] = useState<Record<string, number>>({})
   useCallChime(calls.data, sound)
+  const me = useAuth((s) => s.me)!
+  const menu = useMenu()
+  const bookings = useBookings()
+  const leaders = useLeaderboard()
+  const openOrders = useOpenOrders()
+  const isDemo = me.username.startsWith('demo.')
+  const rush = useMutation({
+    mutationFn: () => post<{ seated: number; calls: number }>('/api/demo/rush'),
+    onSuccess: (r) => { toast.success(`Rush started: ${r.seated} tables seated, ${r.calls} guests calling`); ['floor', 'calls', 'orders'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })) },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
 
   const arrive = useMutation({
     mutationFn: (t: FloorTable) => post<TableCall | null>(`/api/tables/${t.id}/arrive`),
@@ -46,6 +59,11 @@ export function FloorPage() {
   const sel = tables.find((t) => t.id === selected)
   const lateTables = tables.map((t) => ({ t, w: tableWait(t, now, limits) })).filter((x) => x.w?.late).sort((a, b) => b.w!.seconds - a.w!.seconds)
 
+  const low = (menu.data?.items ?? []).filter((i) => i.stockLeft != null && i.stockLeft <= i.lowStockAt).sort((a, b) => a.stockLeft! - b.stockLeft!)
+  const soon = (bookings.data ?? []).filter((b) => b.kind === 'BOOKING' && (b.status === 'WAITING' || b.status === 'NOTIFIED') && b.at && new Date(b.at).getTime() - now < 3 * 3_600_000)
+  const waitlist = (bookings.data ?? []).filter((b) => b.kind === 'WAITLIST' && (b.status === 'WAITING' || b.status === 'NOTIFIED'))
+  const toConfirm = (openOrders.data ?? []).filter((o) => o.source !== 'STAFF' && o.items.some((i) => !i.cancelled && !i.sentToKitchen))
+
   if (floor.error) return <ErrorState error={floor.error} onRetry={() => floor.refetch()} />
 
   return (
@@ -62,6 +80,7 @@ export function FloorPage() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <FloorLegend />
+            {isDemo && <Button size="sm" variant="accent" loading={rush.isPending} onClick={() => rush.mutate()}><Flame />Start a dinner rush</Button>}
             <button onClick={() => setSound(!sound)} className="flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-ink">
               {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}{sound ? 'Sound on' : 'Sound off'}
             </button>
@@ -106,6 +125,58 @@ export function FloorPage() {
                   </li>
                 ))}
               </ul>
+            </Card>
+          )}
+
+          {toConfirm.length > 0 && (
+            <Card className="rise-in overflow-hidden border-accent">
+              <div className="bg-accent px-4 py-2.5 text-ink"><span className="eyebrow">Guest orders to confirm</span></div>
+              <ul className="divide-y divide-dashed divide-line">
+                {toConfirm.map((o) => (
+                  <li key={o.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                    {o.source === 'ONLINE' ? <Globe className="size-4 shrink-0" /> : <QrCode className="size-4 shrink-0" />}
+                    <span className="min-w-0 flex-1"><span className="block font-medium">{o.source === 'ONLINE' ? `Online · ${o.customerName ?? ''}` : `Table ${o.tableLabel} ordered from QR`}</span>
+                      <span className="block text-xs text-ink-3">{o.items.filter((i) => !i.sentToKitchen && !i.cancelled).length} items waiting · {money(o.total)}</span></span>
+                    <Link to={o.source === 'ONLINE' ? '/pos' : `/waiter/table/${o.tableId}`} className="text-xs font-semibold underline decoration-accent decoration-2 underline-offset-4">Open</Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {(soon.length > 0 || waitlist.length > 0) && (
+            <Card className="p-4">
+              <Link to="/app/bookings" className="eyebrow flex items-center gap-1.5 text-ink-2"><CalendarClock className="size-3.5" />Coming up</Link>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {waitlist.length > 0 && <li className="font-semibold text-warn">{waitlist.length} walk-in{waitlist.length > 1 ? 's' : ''} on the waitlist ({waitlist.reduce((s, b) => s + b.partySize, 0)} guests)</li>}
+                {soon.map((b) => (
+                  <li key={b.id} className="flex justify-between gap-2"><span>{b.name} · {b.partySize}</span><span className="num text-ink-2">{time(b.at)}</span></li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {low.length > 0 && (
+            <Card className="p-4">
+              <Link to="/app/menu" className="eyebrow flex items-center gap-1.5 text-danger"><PackageOpen className="size-3.5" />Running low</Link>
+              <ul className="mt-2 space-y-1 text-sm">
+                {low.map((i) => <li key={i.id} className="flex justify-between"><span>{i.name}</span><span className={cn('num font-semibold', i.stockLeft === 0 ? 'text-danger' : 'text-warn')}>{i.stockLeft === 0 ? 'sold out' : `${i.stockLeft} left`}</span></li>)}
+              </ul>
+            </Card>
+          )}
+
+          {(leaders.data?.length ?? 0) > 0 && (
+            <Card className="p-4">
+              <p className="eyebrow flex items-center gap-1.5 text-ink-2"><Trophy className="size-3.5 text-accent" />Fastest to the table · 7 days</p>
+              <ol className="mt-2 space-y-1.5 text-sm">
+                {leaders.data!.slice(0, 5).map((w, n) => (
+                  <li key={w.userId} className="flex items-center gap-2">
+                    <span className={cn('num flex size-6 items-center justify-center rounded-full text-xs font-bold', n === 0 ? 'bg-accent text-ink' : 'bg-ink/8')}>{n + 1}</span>
+                    <span className="flex-1 truncate">{w.name}</span>
+                    <span className="num text-xs text-ink-2">{clock(w.avgSeconds)} avg · {Math.round((w.onTime / w.calls) * 100)}% on time</span>
+                  </li>
+                ))}
+              </ol>
             </Card>
           )}
 

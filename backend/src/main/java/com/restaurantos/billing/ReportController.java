@@ -27,6 +27,9 @@ public class ReportController {
     @GetMapping("/overview")
     public ReportService.Overview overview(@RequestParam(defaultValue = "false") boolean allOutlets) { return reports.overview(Ctx.get(), allOutlets); }
 
+    @GetMapping("/kitchen")
+    public ReportService.KitchenSpeed kitchen(@RequestParam(defaultValue = "7") int days) { return reports.kitchen(Ctx.get(), days); }
+
     @GetMapping("/audit")
     public List<AuditLog> audit() {
         Ctx ctx = Ctx.get();

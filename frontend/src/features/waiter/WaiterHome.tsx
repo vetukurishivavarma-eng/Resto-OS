@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { HandPlatter, Receipt, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { post, errorMessage } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { useAreas, useCalls, useFloor } from '@/lib/queries'
 import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -24,7 +25,14 @@ export function WaiterHome() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const [arrived, setArrived] = useState<Record<string, number>>({})
-  useCallChime(calls.data)
+  const me = useAuth((s) => s.me)!
+  const tables = floor.data ?? []
+  const byId = new Map(tables.map((t) => [t.id, t]))
+  // Sections: a waiter sees calls from their own tables (and unassigned ones) at once; anyone else's after the time limit.
+  const boss = me.role === 'OWNER' || me.role === 'MANAGER'
+  const mine = (tableId: string) => { const w = byId.get(tableId)?.waiterId; return boss || !w || w === me.id }
+  const visibleCalls = (calls.data ?? []).filter((c) => c.arrivedAt || mine(c.tableId) || waitedS(c, now) > limits.CALL)
+  useCallChime(visibleCalls)
 
   const arrive = useMutation({
     mutationFn: (t: FloorTable) => post<TableCall | null>(`/api/tables/${t.id}/arrive`),
@@ -37,10 +45,10 @@ export function WaiterHome() {
     onError: (e) => toast.error(errorMessage(e)),
   })
 
-  const open = (calls.data ?? []).filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const tables = floor.data ?? []
+  const open = visibleCalls.filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const section = tables.filter((t) => t.waiterId === me.id).map((t) => t.label)
   const lateIds = new Set(tables.filter((t) => tableWait(t, now, limits)?.late).map((t) => t.id))
-  const attention = tables.filter((t) => t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED' || lateIds.has(t.id))
+  const attention = tables.filter((t) => (mine(t.id) || lateIds.has(t.id)) && (t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED' || lateIds.has(t.id)))
 
   return (
     <div className="flex h-full flex-col">
@@ -48,6 +56,8 @@ export function WaiterHome() {
       <OfflineBanner />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-3 p-3 sm:p-4">
+          {section.length > 0 && <p className="eyebrow text-ink-3">Your section: <span className="num text-ink">{section.join(' · ')}</span></p>}
+          {open.length > 0 && <p className="text-xs text-ink-3">At the table? Scan its QR with your phone camera, or tap it on the map.</p>}
           {open.map((c) => {
             const w = waitedS(c, now), late = w > limits.CALL
             const t = tables.find((x) => x.id === c.tableId)
@@ -56,7 +66,7 @@ export function WaiterHome() {
                 <span className="num flex size-11 shrink-0 items-center justify-center rounded-sm bg-ink text-lg font-extrabold text-paper">{c.tableLabel}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">{reasonLabel(c.reason)}</span>
-                  <span className="block text-xs opacity-80">Tap here or the table when you reach it</span>
+                  <span className="block text-xs opacity-80">{!mine(c.tableId) ? `Passed to you: ${byId.get(c.tableId)?.waiterName ?? 'their waiter'} hasn't reached it` : 'Tap here or the table when you reach it'}</span>
                 </span>
                 <span className="num text-xl font-extrabold">{late ? `+${clock(w - limits.CALL)}` : clock(limits.CALL - w)}</span>
               </button>

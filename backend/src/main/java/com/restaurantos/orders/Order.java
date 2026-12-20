@@ -24,6 +24,8 @@ public class Order {
     @Enumerated(EnumType.STRING) public Channel channel = Channel.DIRECT;
     public String platformOrderRef;
     public BigDecimal commissionPct = BigDecimal.ZERO;
+    /** STAFF, TABLE_QR (guest ordered from the table) or ONLINE (restaurant's own ordering page). */
+    public String source = "STAFF";
     @Enumerated(EnumType.STRING) public OrderStatus status = OrderStatus.CREATED;
     public String customerName;
     public String customerPhone;
@@ -65,6 +67,8 @@ public class Order {
 
         @Query("select o from Order o where o.tableId = :tableId and o.status not in (com.restaurantos.orders.OrderStatus.COMPLETED, com.restaurantos.orders.OrderStatus.CANCELLED)")
         List<Order> openForTable(UUID tableId);
+
+        Optional<Order> findFirstByTableIdAndStatusAndCompletedAtAfterOrderByCompletedAtDesc(UUID tableId, OrderStatus status, Instant after);
 
         @Query("""
                select o from Order o where o.outletId = :outletId and o.createdAt >= :from and o.createdAt < :to

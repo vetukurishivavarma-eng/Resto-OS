@@ -109,7 +109,7 @@ public class OrderService {
 
     public record HistoryView(OrderStatus fromStatus, OrderStatus toStatus, String by, String note, Instant at) {}
 
-    public record OrderView(UUID id, long orderNo, OrderType orderType, Channel channel, String platformOrderRef, BigDecimal commissionPct,
+    public record OrderView(UUID id, long orderNo, OrderType orderType, Channel channel, String platformOrderRef, BigDecimal commissionPct, String source,
                             UUID tableId, String tableLabel, OrderStatus status,
                             String customerName, String customerPhone, String deliveryAddress, Integer guests, String notes, boolean billRequested,
                             String discountType, BigDecimal discountValue, String discountReason,
@@ -122,7 +122,7 @@ public class OrderService {
     public record TableView(UUID id, String label, int seats, UUID areaId, String state, UUID orderId, Long orderNo, OrderStatus orderStatus,
                             BigDecimal total, Integer guests, Instant since, int readyTickets,
                             /** What the guests are waiting on right now (ORDER, FOOD, SERVE, BILL) and since when; null while they eat. */
-                            String waitingFor, Instant waitingSince) {}
+                            String waitingFor, Instant waitingSince, UUID waiterId, String waiterName, String source) {}
 
     // ---------- commands ----------
 
@@ -344,6 +344,7 @@ public class OrderService {
             MenuItem m = menuItems.findByIdAndTenantId(l.menuItemId(), ctx.tenantId()).filter(x -> x.active)
                     .orElseThrow(() -> ApiException.bad("A dish in this order no longer exists. Refresh the menu."));
             if (!m.available) throw ApiException.conflict(m.name + " is sold out");
+            if (m.stockLeft != null && l.quantity() > m.stockLeft) throw ApiException.conflict("Only " + m.stockLeft + " " + m.name + " left");
             var vs = variants.findByItemIdOrderBySortOrder(m.id);
             MenuVariant v = null;
             if (!vs.isEmpty()) {
@@ -389,6 +390,7 @@ public class OrderService {
             t.kotNo = lockedOutlet.nextKotNo++;
             t.station = station;
             t.priority = priority;
+            t.targetMinutes = menuItems.findAllById(list.stream().map(i -> i.menuItemId).toList()).stream().mapToInt(m -> m.prepMinutes).max().orElse(15);
             tickets.save(t);
             for (var i : list) {
                 var ti = new KitchenTicketItem();
@@ -399,10 +401,19 @@ public class OrderService {
                 ti.notes = i.notes;
                 ticketItems.save(ti);
                 i.sentToKitchen = true;
+                takePortions(i);
             }
         });
         tickets.flush();
         syncStatus(o, ctx.userId(), "KOT sent");
+    }
+
+    /** Portions board: count down, sell out at zero. ponytail: cancelled items don't give portions back; staff re-count from the Menu page. */
+    private void takePortions(OrderItem i) {
+        menuItems.findById(i.menuItemId).filter(m -> m.stockLeft != null).ifPresent(m -> {
+            m.stockLeft = Math.max(0, m.stockLeft - i.quantity);
+            if (m.stockLeft == 0) m.available = false;
+        });
     }
 
     private void record(Order o, OrderStatus from, OrderStatus to, UUID userId, String note) {
@@ -446,22 +457,26 @@ public class OrderService {
         Map<UUID, Order> byTable = open.stream().filter(o -> o.tableId != null).collect(Collectors.toMap(o -> o.tableId, Function.identity(), (a, b) -> a));
         var ticketsByOrder = open.isEmpty() ? Map.<UUID, List<KitchenTicket>>of()
                 : tickets.findByOrderIdIn(open.stream().map(o -> o.id).toList()).stream().collect(Collectors.groupingBy(t -> t.orderId));
-        return tables.findByOutletIdAndActiveTrueOrderBySortOrderAscLabelAsc(outletId).stream().map(t -> {
+        var allTables = tables.findByOutletIdAndActiveTrueOrderBySortOrderAscLabelAsc(outletId);
+        var waiterNames = users.findAllById(allTables.stream().map(t -> t.waiterId).filter(Objects::nonNull).collect(Collectors.toSet())).stream().collect(Collectors.toMap(u -> u.id, u -> u.name));
+        var unsentOrders = open.isEmpty() ? Set.<UUID>of() : items.findByOrderIdIn(open.stream().map(o -> o.id).toList()).stream()
+                .filter(i -> !i.cancelled && !i.sentToKitchen).map(i -> i.orderId).collect(Collectors.toSet());
+        return allTables.stream().map(t -> {
             Order o = byTable.get(t.id);
-            if (o == null) return new TableView(t.id, t.label, t.seats, t.areaId, "FREE", null, null, null, null, null, null, 0, null, null);
+            if (o == null) return new TableView(t.id, t.label, t.seats, t.areaId, "FREE", null, null, null, null, null, null, 0, null, null, t.waiterId, waiterNames.get(t.waiterId), null);
             var ts = ticketsByOrder.getOrDefault(o.id, List.of());
             int ready = (int) ts.stream().filter(k -> k.status == KitchenTicket.Status.READY).count();
             String state = o.billRequested ? "BILL_REQUESTED" : ready > 0 ? "READY_TO_SERVE" : "OCCUPIED";
-            // Most urgent wait first: bill asked > food ready on the pass > food still cooking > nothing sent yet.
+            // Most urgent wait first: bill asked > food ready on the pass > items not yet sent (e.g. guest ordered by QR) > food cooking.
             Instant readySince = ts.stream().filter(k -> k.status == KitchenTicket.Status.READY).map(k -> k.readyAt != null ? k.readyAt : k.createdAt).min(Instant::compareTo).orElse(null);
             Instant cookingSince = ts.stream().filter(k -> EnumSet.of(KitchenTicket.Status.NEW, KitchenTicket.Status.ACCEPTED, KitchenTicket.Status.PREPARING).contains(k.status))
                     .map(k -> k.createdAt).min(Instant::compareTo).orElse(null);
             String waitingFor = null; Instant waitingSince = null;
             if (o.billRequested) { waitingFor = "BILL"; waitingSince = o.billRequestedAt != null ? o.billRequestedAt : o.updatedAt; }
             else if (readySince != null) { waitingFor = "SERVE"; waitingSince = readySince; }
+            else if (unsentOrders.contains(o.id)) { waitingFor = "ORDER"; waitingSince = o.updatedAt; }
             else if (cookingSince != null) { waitingFor = "FOOD"; waitingSince = cookingSince; }
-            else if (o.status == OrderStatus.CREATED) { waitingFor = "ORDER"; waitingSince = o.createdAt; }
-            return new TableView(t.id, t.label, t.seats, t.areaId, state, o.id, o.orderNo, o.status, o.total, o.guests, o.createdAt, ready, waitingFor, waitingSince);
+            return new TableView(t.id, t.label, t.seats, t.areaId, state, o.id, o.orderNo, o.status, o.total, o.guests, o.createdAt, ready, waitingFor, waitingSince, t.waiterId, waiterNames.get(t.waiterId), o.source);
         }).toList();
     }
 
@@ -487,7 +502,7 @@ public class OrderService {
         });
         var names = users.findAllById(userIds).stream().collect(Collectors.toMap(u -> u.id, u -> u.name));
 
-        return list.stream().map(o -> new OrderView(o.id, o.orderNo, o.orderType, o.channel, o.platformOrderRef, o.commissionPct, o.tableId, tableLabels.get(o.tableId), o.status,
+        return list.stream().map(o -> new OrderView(o.id, o.orderNo, o.orderType, o.channel, o.platformOrderRef, o.commissionPct, o.source, o.tableId, tableLabels.get(o.tableId), o.status,
                 o.customerName, o.customerPhone, o.deliveryAddress, o.guests, o.notes, o.billRequested,
                 o.discountType, o.discountValue, o.discountReason, o.subtotal, o.discountAmount, o.serviceCharge, o.taxTotal, o.roundOff,
                 o.total, o.paidTotal, o.refundedTotal, o.balance(), o.paymentStatus, invoiceBy.get(o.id), o.createdAt, o.completedAt,

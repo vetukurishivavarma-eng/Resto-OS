@@ -33,8 +33,12 @@ public class BillingService {
     private final OrderService orderService;
     private final AuditLog.Audit audit;
 
+    private final com.restaurantos.guests.CustomerService customers;
+
     public BillingService(Order.Repo orders, OrderItem.Repo items, Invoice.Repo invoices, Payment.Repo payments, Refund.Repo refunds,
-                          Outlet.Repo outlets, Restaurant.Repo restaurants, OrderService orderService, AuditLog.Audit audit) {
+                          Outlet.Repo outlets, Restaurant.Repo restaurants, OrderService orderService, AuditLog.Audit audit,
+                          com.restaurantos.guests.CustomerService customers) {
+        this.customers = customers;
         this.orders = orders;
         this.items = items;
         this.invoices = invoices;
@@ -107,6 +111,7 @@ public class BillingService {
             o.paymentStatus = "PAID";
             o.billRequested = false;
             orderService.transition(o, OrderStatus.COMPLETED, ctx.userId(), "Settled");
+            customers.recordVisit(o);
         } else {
             o.paymentStatus = "PARTIAL";
             orders.save(o);

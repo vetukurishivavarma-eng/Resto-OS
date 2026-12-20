@@ -13,6 +13,10 @@ import { OwnerShell } from './features/owner/OwnerShell'
 import { OverviewPage } from './features/owner/OverviewPage'
 import { FloorPage } from './features/owner/FloorPage'
 import { GuestTablePage } from './features/guest/GuestTablePage'
+import { OnlineOrderPage, OnlineTrackPage } from './features/guest/OnlineOrderPage'
+import { LandingPage } from './features/landing/LandingPage'
+import { BookingsPage } from './features/owner/BookingsPage'
+import { GuestsPage } from './features/owner/GuestsPage'
 import { TableQrPrintPage } from './features/owner/TableQrPrintPage'
 import { OrdersPage } from './features/owner/OrdersPage'
 import { MenuPage } from './features/owner/MenuPage'
@@ -54,6 +58,12 @@ function NotReady() {
   return <div className="flex h-full items-center justify-center p-8 text-center text-ink-2">The owner hasn't finished setting up the restaurant yet.</div>
 }
 
+/** Visitors get the product page; signed-in staff go straight to work. */
+function Landing() {
+  const me = useAuth((s) => s.me)
+  return me ? <Navigate to={homeFor(me.role)} replace /> : <LandingPage />
+}
+
 function Home() {
   const me = useAuth((s) => s.me)
   if (!me) return <Navigate to="/login" replace />
@@ -65,12 +75,17 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/" element={<Landing />} />
       <Route path="/t/:token" element={<GuestTablePage />} />
+      <Route path="/o/:token" element={<OnlineOrderPage />} />
+      <Route path="/o/:token/order/:id" element={<OnlineTrackPage />} />
       <Route path="/print-qr" element={<Authed><RoleGate roles={MANAGERS}><TableQrPrintPage /></RoleGate></Authed>} />
       <Route path="/setup" element={<Authed><RoleGate roles={['OWNER']}><SetupWizard /></RoleGate></Authed>} />
       <Route path="/app" element={<Authed><RoleGate roles={MANAGERS}><OwnerShell /></RoleGate></Authed>}>
         <Route index element={<FloorPage />} />
         <Route path="overview" element={<OverviewPage />} />
+        <Route path="bookings" element={<BookingsPage />} />
+        <Route path="guests" element={<GuestsPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="menu" element={<MenuPage />} />
         <Route path="tables" element={<TablesPage />} />

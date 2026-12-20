@@ -30,9 +30,11 @@ public class SetupController {
     private final DiningTable.Repo tables;
     private final Order.Repo orders;
     private final AuditLog.Audit audit;
+    private final com.restaurantos.auth.AppUser.Repo users;
 
     public SetupController(Restaurant.Repo restaurants, Outlet.Repo outlets, TaxConfiguration.Repo taxes, SeatingArea.Repo areas,
-                           DiningTable.Repo tables, Order.Repo orders, AuditLog.Audit audit) {
+                           DiningTable.Repo tables, Order.Repo orders, AuditLog.Audit audit, com.restaurantos.auth.AppUser.Repo users) {
+        this.users = users;
         this.restaurants = restaurants;
         this.outlets = outlets;
         this.taxes = taxes;
@@ -47,7 +49,8 @@ public class SetupController {
     public record RestaurantReq(@NotBlank @Size(max = 160) String name, @Size(max = 40) String restaurantType, @Size(max = 200) String legalName,
                                 @Pattern(regexp = GSTIN, message = "GSTIN looks wrong (15 characters, e.g. 36ABCDE1234F1Z5)") String gstin,
                                 @Size(max = 20) String fssaiNo, @Pattern(regexp = "^[A-Z]{3}$") String currency,
-                                @Size(max = 20) String phone, @Size(max = 160) String email) {}
+                                @Size(max = 20) String phone, @Size(max = 160) String email,
+                                @Pattern(regexp = "^$|^https://.+", message = "Paste the full https:// review link") @Size(max = 400) String googleReviewUrl) {}
 
     @GetMapping("/restaurant")
     public Restaurant restaurant() { return restaurants.findByTenantId(Ctx.get().tenantId()).orElseThrow(); }
@@ -71,6 +74,7 @@ public class SetupController {
         if (r.currency() != null) x.currency = r.currency();
         x.phone = blank(r.phone());
         x.email = blank(r.email());
+        x.googleReviewUrl = blank(r.googleReviewUrl());
     }
 
     // ---------- outlets ----------
@@ -83,7 +87,8 @@ public class SetupController {
                             @Size(max = 400) String receiptHeader, @Size(max = 400) String receiptFooter, Boolean active,
                             @DecimalMin("0") @DecimalMax("60") BigDecimal swiggyCommissionPct, @DecimalMin("0") @DecimalMax("60") BigDecimal zomatoCommissionPct,
                             @Min(1) @Max(120) Integer waitCallMin, @Min(1) @Max(120) Integer waitOrderMin, @Min(1) @Max(120) Integer waitFoodMin,
-                            @Min(1) @Max(120) Integer waitServeMin, @Min(1) @Max(120) Integer waitBillMin) {}
+                            @Min(1) @Max(120) Integer waitServeMin, @Min(1) @Max(120) Integer waitBillMin,
+                            @Pattern(regexp = "^$|^[\\w.\\-]{2,64}@[a-zA-Z]{2,20}$", message = "UPI ID looks wrong, e.g. name@okicici") String upiId, Boolean onlineOrdering) {}
 
     @GetMapping("/outlets")
     public List<Outlet> outlets() {
@@ -136,6 +141,8 @@ public class SetupController {
         if (r.waitFoodMin() != null) o.waitFoodMin = r.waitFoodMin();
         if (r.waitServeMin() != null) o.waitServeMin = r.waitServeMin();
         if (r.waitBillMin() != null) o.waitBillMin = r.waitBillMin();
+        if (r.upiId() != null) o.upiId = blank(r.upiId());
+        if (r.onlineOrdering() != null) o.onlineOrdering = r.onlineOrdering();
     }
 
     // ---------- taxes ----------
@@ -173,7 +180,7 @@ public class SetupController {
 
     public record AreaReq(@NotBlank @Size(max = 80) String name, Integer sortOrder) {}
 
-    public record TableReq(@NotBlank @Size(max = 20) String label, @Min(1) @Max(50) Integer seats, UUID areaId, Integer sortOrder) {}
+    public record TableReq(@NotBlank @Size(max = 20) String label, @Min(1) @Max(50) Integer seats, UUID areaId, Integer sortOrder, UUID waiterId) {}
 
     public record BulkTablesReq(@NotBlank @Size(max = 10) String prefix, @Min(1) @Max(100) int count, @Min(1) @Max(50) int seats, UUID areaId) {}
 
@@ -234,7 +241,7 @@ public class SetupController {
             var t = new DiningTable();
             t.tenantId = ctx.tenantId();
             t.outletId = ctx.outlet();
-            made.add(tables.save(apply(ctx, t, new TableReq(label, r.seats(), r.areaId(), n))));
+            made.add(tables.save(apply(ctx, t, new TableReq(label, r.seats(), r.areaId(), n, null))));
         }
         return made;
     }
@@ -262,6 +269,8 @@ public class SetupController {
         if (r.seats() != null) t.seats = r.seats();
         t.areaId = r.areaId();
         if (r.sortOrder() != null) t.sortOrder = r.sortOrder();
+        if (r.waiterId() != null) users.findById(r.waiterId()).filter(u -> u.tenantId.equals(ctx.tenantId())).orElseThrow(() -> ApiException.bad("Unknown waiter"));
+        t.waiterId = r.waiterId();
         return t;
     }
 

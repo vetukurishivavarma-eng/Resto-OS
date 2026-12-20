@@ -30,6 +30,12 @@ public class Outlet {
     public BigDecimal serviceChargePct = BigDecimal.ZERO;
     public BigDecimal swiggyCommissionPct = BigDecimal.ZERO;
     public BigDecimal zomatoCommissionPct = BigDecimal.ZERO;
+    /** UPI ID guests pay to from the table / online page, e.g. spiceroute@okicici. */
+    public String upiId;
+    /** The outlet's own (commission-free) online ordering page is open. */
+    public boolean onlineOrdering;
+    /** Secret in the online ordering link. */
+    public String publicToken = java.util.HexFormat.of().formatHex(token());
     /** Floor-map service targets, minutes: waiter call answered, order taken, food out, food served, bill brought. */
     public int waitCallMin = 2, waitOrderMin = 2, waitFoodMin = 20, waitServeMin = 2, waitBillMin = 5;
     public boolean roundOff = true;
@@ -43,12 +49,15 @@ public class Outlet {
     public Instant createdAt = Instant.now();
     public Instant updatedAt = Instant.now();
 
+    private static byte[] token() { var b = new byte[16]; new java.security.SecureRandom().nextBytes(b); return b; }
+
     @PreUpdate void touch() { updatedAt = Instant.now(); }
 
     public interface Repo extends JpaRepository<Outlet, UUID> {
         List<Outlet> findByTenantIdOrderByCreatedAt(UUID tenantId);
         Optional<Outlet> findByIdAndTenantId(UUID id, UUID tenantId);
         boolean existsByIdAndTenantId(UUID id, UUID tenantId);
+        Optional<Outlet> findByPublicToken(String publicToken);
 
         /** Row lock for handing out order / KOT / invoice numbers without gaps or duplicates. */
         @Lock(LockModeType.PESSIMISTIC_WRITE)
