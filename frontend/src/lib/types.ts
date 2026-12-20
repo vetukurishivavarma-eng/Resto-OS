@@ -138,7 +138,20 @@ export interface FloorTable {
   readyTickets: number
 }
 export interface Area { id: string; name: string; sortOrder: number }
-export interface DiningTable { id: string; label: string; seats: number; areaId?: string; sortOrder: number }
+export interface DiningTable { id: string; label: string; seats: number; areaId?: string; sortOrder: number; publicToken: string }
+
+export type CallReason = 'ORDER' | 'HELP' | 'BILL'
+export interface TableCall {
+  id: string
+  tableId: string
+  tableLabel?: string
+  reason: CallReason
+  createdAt: string
+  arrivedAt?: string
+  arrivedBy?: string
+  responseSeconds?: number
+}
+export interface GuestTable { restaurant: string; outlet: string; table: string; seats: number; menu: Menu; call?: TableCall }
 
 export interface Ticket {
   id: string

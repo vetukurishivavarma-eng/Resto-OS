@@ -77,6 +77,33 @@
   height: 6px;
 }
 
+/* ---------- motion ---------- */
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes drop-in { 0% { opacity: 0; transform: translateY(-14px) scale(.92); } 70% { opacity: 1; transform: translateY(2px) scale(1.01); } 100% { transform: none; } }
+@keyframes sheen { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes call-ring { 0% { transform: scale(.85); opacity: .75; } 100% { transform: scale(1.55); opacity: 0; } }
+@keyframes shake { 0%, 72%, 100% { transform: translateX(0); } 76% { transform: translateX(-3px) rotate(-1.2deg); } 82% { transform: translateX(3px) rotate(1.2deg); } 88% { transform: translateX(-2px); } 94% { transform: translateX(2px); } }
+@keyframes steam { 0% { opacity: 0; transform: translateY(6px) scaleX(.8); } 35% { opacity: .9; } 100% { opacity: 0; transform: translateY(-16px) scaleX(1.15); } }
+@keyframes huff { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--hx, 4px), -12px) scale(1.2); } }
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@keyframes arrive-burst { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.8); opacity: 0; } }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes ticker-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+
+.rise-in { animation: rise-in .5s cubic-bezier(.2, .7, .2, 1) both; }
+.drop-in { animation: drop-in .55s cubic-bezier(.2, .7, .2, 1) both; }
+.ticker-in { animation: ticker-in .4s ease-out both; }
+/* Children appear one after another. */
+.stagger > * { animation: rise-in .5s cubic-bezier(.2, .7, .2, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 60ms; } .stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; } .stagger > *:nth-child(5) { animation-delay: 240ms; }
+.stagger > *:nth-child(6) { animation-delay: 300ms; } .stagger > *:nth-child(n+7) { animation-delay: 360ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
+
 @media print {
   body { background: white; }
   .no-print { display: none !important; }

@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Check, ExternalLink, HandPlatter, Volume2, VolumeX } from 'lucide-react'
+import { toast } from 'sonner'
+import { post, errorMessage } from '@/lib/api'
+import { money, time } from '@/lib/format'
+import { useAreas, useCalls, useFloor } from '@/lib/queries'
+import type { FloorTable, TableCall } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { Card, ErrorState } from '@/components/ui/misc'
+import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, useCallChime, useNow, waitedS } from '@/components/floor/FloorMap'
+
+/** Owner's live view of the dining room: who is seated, who is waiting for a waiter, and how fast staff respond. */
+export function FloorPage() {
+  const floor = useFloor()
+  const calls = useCalls()
+  const areas = useAreas()
+  const now = useNow()
+  const qc = useQueryClient()
+  const [sound, setSound] = useState(true)
+  const [selected, setSelected] = useState<string>()
+  const [arrived, setArrived] = useState<Record<string, number>>({})
+  useCallChime(calls.data, sound)
+
+  const arrive = useMutation({
+    mutationFn: (t: FloorTable) => post<TableCall | null>(`/api/tables/${t.id}/arrive`),
+    onSuccess: (c, t) => {
+      setArrived((a) => ({ ...a, [t.id]: Date.now() }))
+      if (c?.responseSeconds != null) toast.success(`Table ${t.label} answered in ${clock(c.responseSeconds)}`)
+      qc.invalidateQueries({ queryKey: ['calls'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  const all = calls.data ?? []
+  const open = all.filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const lateNow = open.filter((c) => waitedS(c, now) > CALL_LIMIT_S).length
+  const done = all.filter((c) => c.responseSeconds != null)
+  const avg = done.length ? done.reduce((s, c) => s + c.responseSeconds!, 0) / done.length : null
+  const onTime = done.length ? Math.round((done.filter((c) => c.responseSeconds! <= CALL_LIMIT_S).length / done.length) * 100) : null
+  const tables = floor.data ?? []
+  const seated = tables.filter((t) => t.state !== 'FREE')
+  const guests = seated.reduce((s, t) => s + (t.guests ?? 0), 0)
+  const sel = tables.find((t) => t.id === selected)
+
+  if (floor.error) return <ErrorState error={floor.error} onRetry={() => floor.refetch()} />
+
+  return (
+    <div className="space-y-5">
+      <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Tile label="Waiting for a waiter" value={open.length} tone={open.length ? (lateNow ? 'danger' : 'accent') : undefined} sub={lateNow ? `${lateNow} over 2 min` : open.length ? 'within 2 min' : 'nobody waiting'} />
+        <Tile label="Tables seated" value={`${seated.length}/${tables.length}`} sub={`${guests} guests in`} />
+        <Tile label="Avg response today" value={avg == null ? '—' : clock(avg)} sub={`${done.length} call${done.length === 1 ? '' : 's'} answered`} />
+        <Tile label="Answered in 2 min" value={onTime == null ? '—' : `${onTime}%`} tone={onTime != null && onTime < 80 ? 'danger' : undefined} sub="target 100%" />
+        <Tile label="Running bills" value={money(seated.reduce((s, t) => s + (t.total ?? 0), 0))} sub="on seated tables" />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <FloorLegend />
+            <button onClick={() => setSound(!sound)} className="flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-ink">
+              {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}{sound ? 'Sound on' : 'Sound off'}
+            </button>
+          </div>
+          {floor.isLoading || !areas.data ? <MapLoading /> : (
+            <FloorMap tables={tables} areas={areas.data} calls={all} now={now} arrived={arrived} selected={selected}
+              onTap={(t, call) => (call ? arrive.mutate(t) : setSelected(t.id === selected ? undefined : t.id))} />
+          )}
+          <p className="text-xs text-ink-3">Guests call from the QR code on their table. The waiter taps the middle of the table when they reach it; that stops the clock.</p>
+        </div>
+
+        <div className="space-y-4">
+          {sel && (
+            <Card className="rise-in p-4">
+              <div className="flex items-baseline justify-between">
+                <p className="text-2xl font-bold">Table {sel.label}</p>
+                <span className="eyebrow text-ink-3">{sel.seats} seats</span>
+              </div>
+              {sel.state === 'FREE' ? <p className="mt-2 text-sm text-ink-3">Free right now.</p> : (
+                <dl className="mt-3 space-y-1.5 text-sm">
+                  <Row k="Order" v={`#${sel.orderNo}`} />
+                  <Row k="Guests" v={String(sel.guests ?? '—')} />
+                  <Row k="Seated for" v={sel.since ? `${Math.floor((now - new Date(sel.since).getTime()) / 60000)} min` : '—'} />
+                  <Row k="Bill so far" v={money(sel.total)} />
+                  {sel.readyTickets > 0 && <p className="flex items-center gap-1.5 pt-1 font-semibold text-ok"><HandPlatter className="size-4" />Food ready to serve</p>}
+                </dl>
+              )}
+              <Link to="/waiter" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold underline decoration-accent decoration-2 underline-offset-4">Open waiter app <ExternalLink className="size-3" /></Link>
+            </Card>
+          )}
+
+          <Card>
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <span className="eyebrow text-ink-2">Calls today</span>
+              <span className="relative flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-ok opacity-60" /><span className="size-2 rounded-full bg-ok" /></span>
+            </div>
+            {all.length === 0 ? <p className="px-4 py-8 text-center text-sm text-ink-3">No calls yet today.</p> : (
+              <ul className="max-h-[520px] divide-y divide-dashed divide-line overflow-y-auto">
+                {[...open, ...all.filter((c) => c.arrivedAt)].slice(0, 40).map((c) => <CallRow key={c.id} c={c} now={now} />)}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function CallRow({ c, now }: { c: TableCall; now: number }) {
+  const waiting = !c.arrivedAt
+  const w = waiting ? waitedS(c, now) : c.responseSeconds ?? 0
+  const late = w > CALL_LIMIT_S
+  return (
+    <li className={cn('ticker-in flex items-center gap-3 px-4 py-2.5 text-sm', waiting && (late ? 'bg-danger-50' : 'bg-brand-50'))}>
+      <span className={cn('num flex size-9 shrink-0 items-center justify-center rounded-sm text-xs font-bold', waiting ? (late ? 'bg-danger text-white' : 'bg-accent text-ink') : 'bg-ink/5 text-ink-2')}>{c.tableLabel}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{reasonLabel(c.reason)}</p>
+        <p className="truncate text-xs text-ink-3">{waiting ? `called ${time(c.createdAt)}` : `${c.arrivedBy ?? 'Staff'} reached at ${time(c.arrivedAt!)}`}</p>
+      </div>
+      <span className={cn('num text-right text-xs font-bold', late ? 'text-danger' : waiting ? 'text-ink' : 'text-ok')}>
+        {waiting ? (late ? `+${clock(w - CALL_LIMIT_S)}` : clock(CALL_LIMIT_S - w)) : <span className="inline-flex items-center gap-1">{!late && <Check className="size-3.5" />}{clock(w)}</span>}
+      </span>
+    </li>
+  )
+}
+
+function Tile({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: string; tone?: 'accent' | 'danger' }) {
+  return (
+    <div className={cn('rounded-lg border px-4 py-3', tone === 'danger' ? 'border-danger bg-danger text-white' : tone === 'accent' ? 'border-accent bg-accent text-ink' : 'border-line bg-surface')}>
+      <p className={cn('eyebrow', tone ? 'opacity-80' : 'text-ink-3')}>{label}</p>
+      <p className="num mt-1.5 text-2xl leading-none font-bold">{value}</p>
+      {sub && <p className={cn('mt-1 text-xs', tone ? 'opacity-80' : 'text-ink-3')}>{sub}</p>}
+    </div>
+  )
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return <div className="flex justify-between"><dt className="text-ink-3">{k}</dt><dd className="num font-medium">{v}</dd></div>
+}
+
+/** Loading: empty tables appear on the floor one by one, like a room being set. */
+function MapLoading() {
+  return (
+    <div className="overflow-hidden rounded-lg border-2 border-ink/80 bg-[#E7E0D1]">
+      <div className="h-8 bg-ink" />
+      <div className="flex flex-wrap gap-4 p-5">
+        {Array.from({ length: 10 }, (_, i) => (
+          <div key={i} className="drop-in flex size-24 items-center justify-center" style={{ animationDelay: `${i * 70}ms` }}>
+            <div className="size-16 rounded-md border-2 border-dashed border-ink/20" style={{ animation: `breathe 1.6s ease-in-out ${i * 0.1}s infinite` }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

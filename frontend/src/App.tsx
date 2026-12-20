@@ -11,6 +11,9 @@ import { SignupPage } from './features/auth/SignupPage'
 import { SetupWizard } from './features/setup/SetupWizard'
 import { OwnerShell } from './features/owner/OwnerShell'
 import { OverviewPage } from './features/owner/OverviewPage'
+import { FloorPage } from './features/owner/FloorPage'
+import { GuestTablePage } from './features/guest/GuestTablePage'
+import { TableQrPrintPage } from './features/owner/TableQrPrintPage'
 import { OrdersPage } from './features/owner/OrdersPage'
 import { MenuPage } from './features/owner/MenuPage'
 import { TablesPage } from './features/owner/TablesPage'
@@ -62,9 +65,12 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/t/:token" element={<GuestTablePage />} />
+      <Route path="/print-qr" element={<Authed><RoleGate roles={MANAGERS}><TableQrPrintPage /></RoleGate></Authed>} />
       <Route path="/setup" element={<Authed><RoleGate roles={['OWNER']}><SetupWizard /></RoleGate></Authed>} />
       <Route path="/app" element={<Authed><RoleGate roles={MANAGERS}><OwnerShell /></RoleGate></Authed>}>
-        <Route index element={<OverviewPage />} />
+        <Route index element={<FloorPage />} />
+        <Route path="overview" element={<OverviewPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="menu" element={<MenuPage />} />
         <Route path="tables" element={<TablesPage />} />

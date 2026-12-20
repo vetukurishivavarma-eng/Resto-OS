@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { FoodType } from '@/lib/types'
@@ -39,7 +39,7 @@ export function Badge({ tone = 'neutral', className, children, dot }: { tone?: T
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-ink/[0.06]', className)} />
+  return <div className={cn('rounded-sm bg-[linear-gradient(90deg,#1b19150d_0%,#1b19150d_40%,#e2a11b29_50%,#1b19150d_60%,#1b19150d_100%)] bg-[length:200%_100%]', className)} style={{ animation: 'sheen 1.4s linear infinite' }} />
 }
 
 export function EmptyState({ icon, title, body, action, className }: { icon?: ReactNode; title: string; body?: ReactNode; action?: ReactNode; className?: string }) {
@@ -91,8 +91,31 @@ export function Stat({ label, value, sub, className }: { label: string; value: R
   return (
     <Card className={cn('px-5 py-4', className)}>
       <p className="eyebrow text-ink-3">{label}</p>
-      <p className="num mt-2 text-[28px] leading-none font-semibold text-ink">{value}</p>
+      <p className="num mt-2 text-[28px] leading-none font-semibold text-ink">{typeof value === 'string' || typeof value === 'number' ? <CountUp value={String(value)} /> : value}</p>
       {sub ? <div className="mt-1 text-xs text-ink-3">{sub}</div> : null}
     </Card>
   )
+}
+
+/** Rolls the number inside a formatted value ("₹12,340") up from 0 when it first shows or changes. */
+export function CountUp({ value, ms = 700 }: { value: string; ms?: number }) {
+  const m = value.match(/-?[\d,]+(\.\d+)?/)
+  const target = m ? Number(m[0].replace(/,/g, '')) : NaN
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (!Number.isFinite(target)) return
+    let raf = 0
+    const start = performance.now()
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / ms)
+      setV(target * (1 - (1 - p) ** 3))
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, ms])
+  if (!m || !Number.isFinite(target)) return <>{value}</>
+  const decimals = m[1] ? m[1].length - 1 : 0
+  const shown = v.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  return <>{value.slice(0, m.index)}{shown}{value.slice(m.index! + m[0].length)}</>
 }
