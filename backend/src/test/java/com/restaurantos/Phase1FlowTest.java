@@ -213,7 +213,9 @@ class Phase1FlowTest {
 
     @Test
     void swiggyAndZomatoOrdersCarryRefAndCommission() throws Exception {
-        ok(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "city", "Hyderabad", "stateCode", "36", "invoicePrefix", "TD", "swiggyCommissionPct", 20, "zomatoCommissionPct", 25));
+        var saved = ok(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "city", "Hyderabad", "stateCode", "36", "invoicePrefix", "TD", "swiggyCommissionPct", 20, "zomatoCommissionPct", 25, "waitFoodMin", 30));
+        assertEquals(30, saved.get("waitFoodMin").asInt());
+        assertEquals(400, call(put("/api/outlets/" + outlet), owner, Map.of("name", "Main", "waitFoodMin", 0)).status());
         var lassi = List.of(line(lassiId, null, 1));
         assertEquals(400, call(post("/api/orders"), cashier, Map.of("type", "DELIVERY", "channel", "SWIGGY", "items", lassi)).status()); // no platform order id
         assertEquals(400, call(post("/api/orders"), cashier, Map.of("type", "TAKEAWAY", "channel", "SWIGGY", "platformOrderRef", "X1", "items", lassi)).status());

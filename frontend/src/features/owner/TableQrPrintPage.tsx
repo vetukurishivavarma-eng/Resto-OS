@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { Printer } from 'lucide-react'
 import { get } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { useCurrentOutlet } from '@/lib/queries'
 import type { DiningTable } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/features/auth/Logo'
@@ -26,6 +27,7 @@ export function TableQrPrintPage() {
 }
 
 function QrCard({ t, restaurant }: { t: DiningTable; restaurant: string }) {
+  const callMin = useCurrentOutlet()?.waitCallMin ?? 2
   const url = `${location.origin}/t/${t.publicToken}`
   const [src, setSrc] = useState<string>()
   useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: '#1B1915', light: '#FFFFFF' } }).then(setSrc) }, [url])
@@ -36,7 +38,7 @@ function QrCard({ t, restaurant }: { t: DiningTable; restaurant: string }) {
       <p className="num my-2 bg-ink px-3 py-1 text-2xl font-extrabold text-paper">TABLE {t.label}</p>
       {src && <img src={src} alt={`QR for table ${t.label}`} className="size-40" />}
       <p className="mt-2 text-sm font-semibold">Scan for the menu &amp; to call a waiter</p>
-      <p className="mt-1 text-[10px] text-ink-3">A waiter will reach you within 2 minutes</p>
+      <p className="mt-1 text-[10px] text-ink-3">A waiter will reach you within {callMin} minute{callMin === 1 ? '' : 's'}</p>
       <a href={url} target="_blank" rel="noreferrer" className="no-print mt-2 text-xs font-semibold underline decoration-accent decoration-2 underline-offset-4">Open guest view</a>
     </div>
   )

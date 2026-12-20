@@ -30,6 +30,8 @@ public class Outlet {
     public BigDecimal serviceChargePct = BigDecimal.ZERO;
     public BigDecimal swiggyCommissionPct = BigDecimal.ZERO;
     public BigDecimal zomatoCommissionPct = BigDecimal.ZERO;
+    /** Floor-map service targets, minutes: waiter call answered, order taken, food out, food served, bill brought. */
+    public int waitCallMin = 2, waitOrderMin = 2, waitFoodMin = 20, waitServeMin = 2, waitBillMin = 5;
     public boolean roundOff = true;
     public String invoicePrefix = "INV";
     @JsonIgnore public long nextInvoiceNo = 1;

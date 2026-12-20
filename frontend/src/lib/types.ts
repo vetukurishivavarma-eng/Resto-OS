@@ -154,7 +154,7 @@ export interface TableCall {
   arrivedBy?: string
   responseSeconds?: number
 }
-export interface GuestTable { restaurant: string; outlet: string; table: string; seats: number; menu: Menu; call?: TableCall }
+export interface GuestTable { restaurant: string; outlet: string; table: string; seats: number; menu: Menu; call?: TableCall; callLimitSeconds: number }
 
 export interface Ticket {
   id: string
@@ -190,6 +190,11 @@ export interface Outlet {
   serviceChargePct: number
   swiggyCommissionPct: number
   zomatoCommissionPct: number
+  waitCallMin: number
+  waitOrderMin: number
+  waitFoodMin: number
+  waitServeMin: number
+  waitBillMin: number
   roundOff: boolean
   invoicePrefix: string
   receiptHeader?: string

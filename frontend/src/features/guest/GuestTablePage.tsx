@@ -8,7 +8,7 @@ import type { CallReason, GuestTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { FoodMark } from '@/components/ui/misc'
 import { Logo } from '@/features/auth/Logo'
-import { CALL_LIMIT_S, clock, useNow, waitedS } from '@/components/floor/FloorMap'
+import { clock, useNow, waitedS } from '@/components/floor/FloorMap'
 
 /** What a guest sees after scanning the QR on their table: the menu, and buttons that call a waiter to this table. No login. */
 export function GuestTablePage() {
@@ -36,6 +36,7 @@ export function GuestTablePage() {
   const c = d.call
   const waiting = c && !c.arrivedAt
   const w = c ? waitedS(c, now) : 0
+  const limit = d.callLimitSeconds
 
   return (
     <div className="h-full overflow-y-auto">
@@ -47,11 +48,11 @@ export function GuestTablePage() {
 
       <div className="mx-auto max-w-lg space-y-5 p-4">
         {c && (
-          <div className={cn('rise-in flex items-center gap-4 rounded-lg p-4', c.arrivedAt ? 'bg-ok text-white' : w > CALL_LIMIT_S ? 'bg-danger-50 text-danger' : 'bg-brand-50 text-ink')}>
-            {waiting ? <Countdown left={Math.max(0, CALL_LIMIT_S - w)} late={w > CALL_LIMIT_S} /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/20"><BellRing className="size-6" /></span>}
+          <div className={cn('rise-in flex items-center gap-4 rounded-lg p-4', c.arrivedAt ? 'bg-ok text-white' : w > limit ? 'bg-danger-50 text-danger' : 'bg-brand-50 text-ink')}>
+            {waiting ? <Countdown left={Math.max(0, limit - w)} total={limit} late={w > limit} /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/20"><BellRing className="size-6" /></span>}
             <div>
-              <p className="text-lg font-bold">{c.arrivedAt ? 'Your waiter is here' : w > CALL_LIMIT_S ? 'Sorry for the wait' : 'A waiter is on the way'}</p>
-              <p className="text-sm opacity-80">{c.arrivedAt ? 'Thanks for waiting.' : w > CALL_LIMIT_S ? "We've told the manager. Someone will be with you right away." : `We've let the floor know. Waiting ${clock(w)}.`}</p>
+              <p className="text-lg font-bold">{c.arrivedAt ? 'Your waiter is here' : w > limit ? 'Sorry for the wait' : 'A waiter is on the way'}</p>
+              <p className="text-sm opacity-80">{c.arrivedAt ? 'Thanks for waiting.' : w > limit ? "We've told the manager. Someone will be with you right away." : `We've let the floor know. Waiting ${clock(w)}.`}</p>
             </div>
           </div>
         )}
@@ -97,14 +98,14 @@ export function GuestTablePage() {
   )
 }
 
-function Countdown({ left, late }: { left: number; late: boolean }) {
+function Countdown({ left, total, late }: { left: number; total: number; late: boolean }) {
   const r = 24, len = 2 * Math.PI * r
   return (
     <span className="relative flex size-14 shrink-0 items-center justify-center">
       <svg viewBox="0 0 56 56" className="absolute inset-0 -rotate-90">
         <circle cx={28} cy={28} r={r} fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={5} />
         <circle cx={28} cy={28} r={r} fill="none" stroke={late ? '#B3261E' : '#E2A11B'} strokeWidth={5} strokeLinecap="round"
-          strokeDasharray={len} strokeDashoffset={len * (1 - left / CALL_LIMIT_S)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+          strokeDasharray={len} strokeDashoffset={len * (1 - left / total)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
       </svg>
       <span className="num text-xs font-bold">{late ? '!' : clock(left)}</span>
     </span>

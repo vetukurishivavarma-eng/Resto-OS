@@ -51,7 +51,7 @@ public class FloorController {
 
     public record CallView(UUID id, UUID tableId, String tableLabel, TableCall.Reason reason, Instant createdAt,
                            Instant arrivedAt, String arrivedBy, Integer responseSeconds) {}
-    public record GuestTable(String restaurant, String outlet, String table, int seats, MenuService.MenuView menu, CallView call) {}
+    public record GuestTable(String restaurant, String outlet, String table, int seats, MenuService.MenuView menu, CallView call, int callLimitSeconds) {}
     public record CallReq(@NotNull TableCall.Reason reason) {}
 
     // ---------- guest (public, by table token) ----------
@@ -62,7 +62,7 @@ public class FloorController {
         DiningTable t = byToken(token);
         var o = outlets.findById(t.outletId).orElseThrow();
         var r = restaurants.findByTenantId(t.tenantId).orElseThrow();
-        return new GuestTable(r.name, o.name, t.label, t.seats, menu.menu(t.tenantId), latest(t));
+        return new GuestTable(r.name, o.name, t.label, t.seats, menu.menu(t.tenantId), latest(t), o.waitCallMin * 60);
     }
 
     @PostMapping("/public/t/{token}/call")
