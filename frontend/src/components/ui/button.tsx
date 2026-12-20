@@ -9,12 +9,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-brand text-white hover:bg-brand-hover active:bg-brand-700 shadow-card',
-        secondary: 'bg-surface text-ink border border-line hover:bg-subtle hover:border-line-strong shadow-card',
+        primary: 'bg-brand text-paper hover:bg-brand-hover active:translate-y-px',
+        accent: 'bg-accent text-ink font-semibold hover:bg-accent-hover active:translate-y-px',
+        secondary: 'bg-surface text-ink border border-line-strong hover:bg-subtle hover:border-ink/40',
         ghost: 'text-ink-2 hover:bg-ink/5 hover:text-ink',
-        danger: 'bg-danger text-white hover:bg-danger/90 shadow-card',
+        danger: 'bg-danger text-white hover:bg-danger/90',
         dangerOutline: 'bg-surface text-danger border border-danger/30 hover:bg-danger-50',
-        subtle: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
+        subtle: 'bg-brand-50 text-ink hover:bg-brand-100',
       },
       size: {
         sm: 'h-8 px-3 text-sm rounded-md [&_svg]:size-4',

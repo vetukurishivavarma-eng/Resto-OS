@@ -28,12 +28,12 @@ export function LiveIndicator({ dark, className }: { dark?: boolean; className?:
   return (
     <span
       title={state === 'offline' ? 'No connection. New orders cannot be sent until it returns.' : 'Updates arrive instantly'}
-      className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
-        state === 'live' ? (dark ? 'bg-white/10 text-emerald-300' : 'bg-brand-50 text-brand-700')
-          : state === 'connecting' ? (dark ? 'bg-white/10 text-amber-300' : 'bg-warn-50 text-warn')
+      className={cn('num inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-[11px] font-semibold uppercase tracking-wider',
+        state === 'live' ? (dark ? 'bg-white/10 text-[#9DCB8F]' : 'bg-ok-50 text-ok')
+          : state === 'connecting' ? (dark ? 'bg-white/10 text-accent' : 'bg-warn-50 text-warn')
             : (dark ? 'bg-red-500/20 text-red-300' : 'bg-danger-50 text-danger'), className)}
     >
-      {state === 'offline' ? <WifiOff className="size-3.5" /> : <Wifi className="size-3.5" />}
+      {state === 'offline' ? <WifiOff className="size-3.5" /> : state === 'live' ? <span className="relative flex size-2"><span className="absolute inset-0 animate-ping rounded-full bg-current opacity-50" /><span className="size-2 rounded-full bg-current" /></span> : <Wifi className="size-3.5" />}
       {label}
     </span>
   )
@@ -68,7 +68,7 @@ export function StaffBar({ title, children, dark }: { title: ReactNode; children
   const logout = useLogout()
   const isManager = me?.role === 'OWNER' || me?.role === 'MANAGER'
   return (
-    <header className={cn('no-print flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4', dark ? 'border-white/10 bg-[#141412] text-white' : 'border-line bg-surface')}>
+    <header className={cn('no-print flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4', dark ? 'border-white/10 bg-ink text-paper' : 'border-ink/15 bg-surface')}>
       {isManager && (
         <Button asChild variant="ghost" size="iconSm" className={dark ? 'text-white/70 hover:bg-white/10 hover:text-white' : ''}>
           <Link to="/app" aria-label="Back to console"><ArrowLeft /></Link>

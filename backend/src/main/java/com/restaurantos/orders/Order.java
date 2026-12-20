@@ -21,6 +21,9 @@ public class Order {
     public long orderNo;
     @Enumerated(EnumType.STRING) public OrderType orderType;
     public UUID tableId;
+    @Enumerated(EnumType.STRING) public Channel channel = Channel.DIRECT;
+    public String platformOrderRef;
+    public BigDecimal commissionPct = BigDecimal.ZERO;
     @Enumerated(EnumType.STRING) public OrderStatus status = OrderStatus.CREATED;
     public String customerName;
     public String customerPhone;
@@ -54,6 +57,7 @@ public class Order {
     public interface Repo extends JpaRepository<Order, UUID> {
         Optional<Order> findByIdAndOutletId(UUID id, UUID outletId);
         Optional<Order> findByTenantIdAndClientRequestId(UUID tenantId, String clientRequestId);
+        boolean existsByOutletIdAndChannelAndPlatformOrderRefIgnoreCase(UUID outletId, Channel channel, String platformOrderRef);
 
         @Query("select o from Order o where o.outletId = :outletId and o.status in :statuses order by o.createdAt")
         List<Order> findByStatuses(UUID outletId, Collection<OrderStatus> statuses);
@@ -63,7 +67,7 @@ public class Order {
 
         @Query("""
                select o from Order o where o.outletId = :outletId and o.createdAt >= :from and o.createdAt < :to
-               and (:q = '' or cast(o.orderNo as string) = :q or lower(o.customerName) like lower(concat('%', :q, '%')) or o.customerPhone like concat('%', :q, '%'))
+               and (:q = '' or cast(o.orderNo as string) = :q or lower(o.customerName) like lower(concat('%', :q, '%')) or o.customerPhone like concat('%', :q, '%') or lower(o.platformOrderRef) = lower(:q))
                order by o.createdAt desc""")
         List<Order> history(UUID outletId, Instant from, Instant to, String q, Pageable page);
     }

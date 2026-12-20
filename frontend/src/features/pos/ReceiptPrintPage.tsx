@@ -7,7 +7,7 @@ import { dateTime, money2 } from '@/lib/format'
 import type { Receipt } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { ErrorState, Skeleton } from '@/components/ui/misc'
-import { orderTypeLabel } from '@/components/status'
+import { orderWhere } from '@/components/status'
 
 /** 80 mm thermal-printer friendly receipt. Opens the print dialog automatically and counts reprints. */
 export function ReceiptPrintPage() {
@@ -56,7 +56,7 @@ export function ReceiptView({ receipt: rc }: { receipt: Receipt }) {
       <Rule />
       <p className="text-center font-bold">{paid ? 'TAX INVOICE' : 'BILL (NOT PAID)'}</p>
       <div className="mt-1 flex justify-between"><span>{inv ? `No: ${inv.invoiceNo}` : `Order #${o.orderNo}`}</span><span>{dateTime(inv?.issuedAt ?? o.createdAt)}</span></div>
-      <div className="flex justify-between"><span>{o.orderType === 'DINE_IN' ? `Table ${o.tableLabel}` : orderTypeLabel(o.orderType)}</span><span>Order #{o.orderNo}</span></div>
+      <div className="flex justify-between"><span>{orderWhere(o)}</span><span>Order #{o.orderNo}</span></div>
       {o.customerName && <p>Customer: {o.customerName}{o.customerPhone ? ` (${o.customerPhone})` : ''}</p>}
       {inv && inv.printCount > 1 && <p className="text-center">** DUPLICATE COPY **</p>}
       <Rule />
@@ -84,7 +84,7 @@ export function ReceiptView({ receipt: rc }: { receipt: Receipt }) {
       {o.payments && o.payments.length > 0 && (
         <>
           <Rule />
-          {o.payments.map((p) => <Line key={p.id} k={`Paid by ${p.method}`} v={p.amount} />)}
+          {o.payments.map((p) => <Line key={p.id} k={p.method === 'PLATFORM' ? `Paid on ${o.channel === 'SWIGGY' ? 'Swiggy' : 'Zomato'}` : `Paid by ${p.method}`} v={p.amount} />)}
           {o.payments.filter((p) => p.changeGiven).map((p) => <Line key={p.id + 'c'} k="Change" v={p.changeGiven!} />)}
         </>
       )}

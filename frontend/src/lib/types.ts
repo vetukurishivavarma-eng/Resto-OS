@@ -9,7 +9,9 @@ export type FoodType = 'VEG' | 'NON_VEG' | 'EGG'
 export type OrderType = 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY'
 export type OrderStatus = 'CREATED' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED'
 export type TicketStatus = 'NEW' | 'ACCEPTED' | 'PREPARING' | 'READY' | 'SERVED' | 'CANCELLED'
-export type PayMethod = 'CASH' | 'CARD' | 'UPI'
+export type PayMethod = 'CASH' | 'CARD' | 'UPI' | 'PLATFORM'
+export type Channel = 'DIRECT' | 'SWIGGY' | 'ZOMATO'
+export interface ChannelTotal { channel: Channel; orders: number; sales: number; commission: number; net: number }
 
 export interface Me {
   id: string
@@ -70,6 +72,9 @@ export interface Order {
   id: string
   orderNo: number
   orderType: OrderType
+  channel: Channel
+  platformOrderRef?: string
+  commissionPct: number
   tableId?: string
   tableLabel?: string
   status: OrderStatus
@@ -148,6 +153,8 @@ export interface Ticket {
   orderId: string
   orderNo: number
   orderType: OrderType
+  channel: Channel
+  platformOrderRef?: string
   tableLabel?: string
   orderNotes?: string
   customerName?: string
@@ -165,6 +172,8 @@ export interface Outlet {
   opensAt?: string
   closesAt?: string
   serviceChargePct: number
+  swiggyCommissionPct: number
+  zomatoCommissionPct: number
   roundOff: boolean
   invoicePrefix: string
   receiptHeader?: string
@@ -212,6 +221,7 @@ export interface Overview {
   topItems: ItemTotal[]
   paymentMix: MethodTotal[]
   outlets: { outletId: string; name: string; orders: number; sales: number }[]
+  channels: ChannelTotal[]
 }
 export interface DayClose {
   date: string
@@ -236,5 +246,6 @@ export interface DayClose {
   openOrders: number
   openOrdersValue: number
   topItems: ItemTotal[]
+  channels: ChannelTotal[]
 }
 export interface AuditEntry { id: string; userName?: string; action: string; entity: string; details?: string; createdAt: string }

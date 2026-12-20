@@ -4,15 +4,15 @@ import { cn } from '@/lib/utils'
 import type { FoodType } from '@/lib/types'
 
 export function Card({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-xl border border-line bg-surface shadow-card', className)} {...p} />
+  return <div className={cn('rounded-lg border border-line bg-surface', className)} {...p} />
 }
 
 export function CardHeader({ title, description, action, className }: { title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex items-start justify-between gap-4 px-5 pt-4 pb-3', className)}>
       <div>
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
-        {description ? <p className="mt-0.5 text-xs text-ink-3">{description}</p> : null}
+        <h3 className="eyebrow text-ink-2">{title}</h3>
+        {description ? <p className="mt-1 text-xs text-ink-3">{description}</p> : null}
       </div>
       {action}
     </div>
@@ -21,17 +21,17 @@ export function CardHeader({ title, description, action, className }: { title: R
 
 const tones = {
   neutral: 'bg-ink/5 text-ink-2',
-  green: 'bg-brand-50 text-brand-700',
+  green: 'bg-ok-50 text-ok',
   amber: 'bg-warn-50 text-warn',
   red: 'bg-danger-50 text-danger',
   blue: 'bg-info-50 text-info',
-  solidGreen: 'bg-brand text-white',
+  solidGreen: 'bg-ink text-paper',
 } as const
 export type Tone = keyof typeof tones
 
 export function Badge({ tone = 'neutral', className, children, dot }: { tone?: Tone; className?: string; children: ReactNode; dot?: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', tones[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase whitespace-nowrap', tones[tone], className)}>
       {dot ? <span className="size-1.5 rounded-full bg-current" /> : null}
       {children}
     </span>
@@ -79,7 +79,7 @@ export function FoodMark({ type, className }: { type: FoodType; className?: stri
 export function Stepper({ value, onChange, min = 1, max = 99, size = 'md' }: { value: number; onChange: (v: number) => void; min?: number; max?: number; size?: 'md' | 'lg' }) {
   const b = size === 'lg' ? 'size-12 [&_svg]:size-5' : 'size-8 [&_svg]:size-4'
   return (
-    <div className="inline-flex items-center rounded-lg border border-line bg-surface shadow-card">
+    <div className="inline-flex items-center rounded-lg border border-line-strong bg-surface">
       <button type="button" aria-label="Less" className={cn('flex items-center justify-center rounded-l-lg text-ink-2 hover:bg-subtle disabled:opacity-40', b)} disabled={value <= min} onClick={() => onChange(value - 1)}><Minus /></button>
       <span className={cn('num min-w-8 text-center font-semibold', size === 'lg' ? 'text-lg' : 'text-sm')}>{value}</span>
       <button type="button" aria-label="More" className={cn('flex items-center justify-center rounded-r-lg text-ink-2 hover:bg-subtle disabled:opacity-40', b)} disabled={value >= max} onClick={() => onChange(value + 1)}><Plus /></button>
@@ -90,8 +90,8 @@ export function Stepper({ value, onChange, min = 1, max = 99, size = 'md' }: { v
 export function Stat({ label, value, sub, className }: { label: string; value: ReactNode; sub?: ReactNode; className?: string }) {
   return (
     <Card className={cn('px-5 py-4', className)}>
-      <p className="text-xs font-medium text-ink-3">{label}</p>
-      <p className="num mt-1.5 text-2xl font-semibold tracking-tight text-ink">{value}</p>
+      <p className="eyebrow text-ink-3">{label}</p>
+      <p className="num mt-2 text-[28px] leading-none font-semibold text-ink">{value}</p>
       {sub ? <div className="mt-1 text-xs text-ink-3">{sub}</div> : null}
     </Card>
   )

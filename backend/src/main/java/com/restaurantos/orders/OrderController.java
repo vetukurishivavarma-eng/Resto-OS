@@ -48,7 +48,7 @@ public class OrderController {
         // The Idempotency-Key header and body field are equivalent; the header wins.
         if (key != null && !key.isBlank())
             r = new OrderService.CreateReq(r.type(), r.tableId(), r.customerName(), r.customerPhone(), r.deliveryAddress(), r.guests(), r.notes(),
-                    r.items(), r.sendToKitchen(), r.priority(), key);
+                    r.items(), r.sendToKitchen(), r.priority(), key, r.channel(), r.platformOrderRef());
         return orders.create(Ctx.get(), r);
     }
 

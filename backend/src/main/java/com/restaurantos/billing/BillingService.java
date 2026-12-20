@@ -84,6 +84,8 @@ public class BillingService {
         if (sum.compareTo(o.balance()) > 0) throw ApiException.bad("Payments (" + sum + ") are more than the amount due (" + o.balance() + ")");
         for (int i = 0; i < r.payments().size(); i++) {
             PayReq pr = r.payments().get(i);
+            if (pr.method() == Payment.Method.PLATFORM && o.channel == com.restaurantos.orders.Channel.DIRECT)
+                throw ApiException.bad("'Paid on app' is only for Swiggy and Zomato orders");
             var p = new Payment();
             p.tenantId = o.tenantId;
             p.outletId = o.outletId;

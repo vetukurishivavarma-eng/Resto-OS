@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, CheckCircle2, CreditCard, Plus, Printer, QrCode, Trash2 } from 'lucide-react'
+import { Banknote, CheckCircle2, CreditCard, Plus, Printer, QrCode, Smartphone, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { post, errorMessage } from '@/lib/api'
 import { money, uid } from '@/lib/format'
@@ -10,13 +10,14 @@ import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/form'
 import { Skeleton } from '@/components/ui/misc'
-import { orderWhere } from '@/components/status'
+import { methodLabel, orderWhere } from '@/components/status'
 
 interface Row { method: PayMethod; amount: string; tendered: string; reference: string }
 const METHODS: { m: PayMethod; label: string; icon: typeof Banknote; key: string }[] = [
   { m: 'CASH', label: 'Cash', icon: Banknote, key: '1' },
   { m: 'UPI', label: 'UPI', icon: QrCode, key: '2' },
   { m: 'CARD', label: 'Card', icon: CreditCard, key: '3' },
+  { m: 'PLATFORM', label: 'Paid on app', icon: Smartphone, key: '4' },
 ]
 
 export const openReceipt = (orderId: string) => window.open(`/print/${orderId}`, '_blank', 'width=420,height=720')
@@ -25,12 +26,14 @@ export const openReceipt = (orderId: string) => window.open(`/print/${orderId}`,
 export function PaymentDialog({ orderId, onClose, onDone }: { orderId: string; onClose: () => void; onDone?: () => void }) {
   const qc = useQueryClient()
   const bill = useQuery({ queryKey: ['bill', orderId], queryFn: () => post<Receipt>(`/api/orders/${orderId}/bill`), gcTime: 0, staleTime: Infinity, retry: false })
+  // 'Paid on app' only for Swiggy/Zomato orders: the platform collected the money.
+  const methods = METHODS.filter((x) => x.m !== 'PLATFORM' || (bill.data && bill.data.order.channel !== 'DIRECT'))
   const [rows, setRows] = useState<Row[]>([])
   const [done, setDone] = useState<Receipt>()
   const [requestId] = useState(uid) // stable for this dialog: a retried "Confirm" is applied once
 
   const due = bill.data?.order.balance ?? 0
-  useEffect(() => { if (bill.data) setRows([{ method: 'CASH', amount: String(bill.data.order.balance), tendered: '', reference: '' }]) }, [bill.data])
+  useEffect(() => { if (bill.data) setRows([{ method: bill.data.order.channel !== 'DIRECT' ? 'PLATFORM' : 'CASH', amount: String(bill.data.order.balance), tendered: '', reference: '' }]) }, [bill.data])
 
   const sum = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0)
   const remaining = Math.round((due - sum) * 100) / 100
@@ -68,7 +71,7 @@ export function PaymentDialog({ orderId, onClose, onDone }: { orderId: string; o
     const onKey = (e: KeyboardEvent) => {
       if (done) { if (e.key === 'Enter') { e.preventDefault(); onDone?.(); onClose() } return }
       if ((e.target as HTMLElement).tagName === 'INPUT') { if (e.key === 'Enter' && valid) { e.preventDefault(); settle.mutate() } return }
-      const m = METHODS.find((x) => x.key === e.key)
+      const m = methods.find((x) => x.key === e.key)
       if (m && rows.length === 1) setRow(0, { method: m.m })
       if (e.key === 'Enter' && valid && !settle.isPending) { e.preventDefault(); settle.mutate() }
     }
@@ -101,7 +104,7 @@ export function PaymentDialog({ orderId, onClose, onDone }: { orderId: string; o
         <div className="py-6 text-center">
           <CheckCircle2 className="mx-auto size-12 text-brand" />
           <p className="num mt-3 text-3xl font-semibold">{money(done.order.total)}</p>
-          <p className="mt-1 text-sm text-ink-3">{done.order.payments?.map((p) => `${p.method} ${money(p.amount)}`).join(' + ')}</p>
+          <p className="mt-1 text-sm text-ink-3">{done.order.payments?.map((p) => `${methodLabel(p.method)} ${money(p.amount)}`).join(' + ')}</p>
           {done.order.payments?.some((p) => p.changeGiven) && (
             <p className="mx-auto mt-5 w-fit rounded-xl bg-warn-50 px-5 py-3 text-lg font-semibold text-warn">
               Give change: {money(done.order.payments.reduce((s, p) => s + (p.changeGiven ?? 0), 0))}
@@ -128,8 +131,8 @@ export function PaymentDialog({ orderId, onClose, onDone }: { orderId: string; o
           {rows.map((r, i) => (
             <div key={i} className="space-y-3 rounded-xl border border-line p-3">
               <div className="flex items-center gap-2">
-                <div className="grid flex-1 grid-cols-3 gap-2">
-                  {METHODS.map(({ m, label, icon: Icon, key }) => (
+                <div className={cn('grid flex-1 gap-2', methods.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+                  {methods.map(({ m, label, icon: Icon, key }) => (
                     <button key={m} onClick={() => setRow(i, { method: m })} className={cn('flex h-14 flex-col items-center justify-center rounded-lg border text-sm font-medium', r.method === m ? 'border-brand bg-brand-50 text-brand-700 ring-1 ring-brand' : 'border-line hover:border-line-strong')}>
                       <Icon className="size-5" />
                       <span>{label}{rows.length === 1 && <span className="ml-1 text-[10px] text-ink-3">{key}</span>}</span>
@@ -147,7 +150,7 @@ export function PaymentDialog({ orderId, onClose, onDone }: { orderId: string; o
                     <Input className="num mt-1 h-11 text-base" inputMode="decimal" placeholder="Optional" value={r.tendered} onChange={(e) => setRow(i, { tendered: e.target.value })} />
                   </label>
                 ) : (
-                  <label className="text-xs text-ink-3">{r.method === 'UPI' ? 'UPI ref / UTR' : 'Card last 4 / slip'}
+                  <label className="text-xs text-ink-3">{r.method === 'UPI' ? 'UPI ref / UTR' : r.method === 'PLATFORM' ? 'Settlement note' : 'Card last 4 / slip'}
                     <Input className="mt-1 h-11" placeholder="Optional" value={r.reference} onChange={(e) => setRow(i, { reference: e.target.value })} />
                   </label>
                 )}

@@ -4,6 +4,7 @@ import { Printer, ScrollText } from 'lucide-react'
 import { get } from '@/lib/api'
 import { can, useAuth } from '@/lib/auth'
 import { dateTime, money, titleCase, today } from '@/lib/format'
+import { channelLabel, methodLabel } from '@/components/status'
 import type { AuditEntry, DayClose } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input, Segmented } from '@/components/ui/form'
@@ -59,11 +60,25 @@ export function DayCloseReport() {
               <CardHeader title="Payments received" description="Cash in the drawer should match the cash line" />
               <dl className="space-y-1.5 px-5 pb-5 text-sm">
                 {d.payments.length === 0 && <p className="text-ink-3">No payments.</p>}
-                {d.payments.map((p) => <Row key={p.method} k={`${p.method === 'UPI' ? 'UPI' : titleCase(p.method)} (${p.count})`} v={p.amount} />)}
-                {d.refunds.map((p) => <Row key={'r' + p.method} k={`Refunds ${p.method === 'UPI' ? 'UPI' : titleCase(p.method)} (${p.count})`} v={-p.amount} />)}
+                {d.payments.map((p) => <Row key={p.method} k={`${methodLabel(p.method)} (${p.count})`} v={p.amount} />)}
+                {d.refunds.map((p) => <Row key={'r' + p.method} k={`Refunds ${methodLabel(p.method)} (${p.count})`} v={-p.amount} />)}
                 <div className="flex justify-between border-t border-line pt-1.5 font-semibold"><dt>Net collected</dt><dd className="num">{money(d.netCollection)}</dd></div>
               </dl>
             </Card>
+            {d.channels.some((c) => c.channel !== 'DIRECT') && (
+              <Card>
+                <CardHeader title="Swiggy & Zomato" description="Commission is estimated from the % in Settings" />
+                <dl className="space-y-1.5 px-5 pb-5 text-sm">
+                  {d.channels.filter((c) => c.channel !== 'DIRECT').map((c) => (
+                    <div key={c.channel} className="space-y-1">
+                      <Row k={`${channelLabel(c.channel)} sales (${c.orders})`} v={c.sales} />
+                      <Row k={`${channelLabel(c.channel)} commission`} v={-c.commission} />
+                    </div>
+                  ))}
+                  <div className="flex justify-between border-t border-line pt-1.5 font-semibold"><dt>Due from platforms</dt><dd className="num">{money(d.channels.filter((c) => c.channel !== 'DIRECT').reduce((s, c) => s + c.net, 0))}</dd></div>
+                </dl>
+              </Card>
+            )}
             <Card>
               <CardHeader title="Best sellers" />
               {d.topItems.length === 0 ? <EmptyState title="No sales" className="py-6" /> : (

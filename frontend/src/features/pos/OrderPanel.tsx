@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Segmented } from '@/components/ui/form'
 import { ErrorState, Skeleton } from '@/components/ui/misc'
-import { KitchenBadge, OrderStatusBadge, PaymentBadge, orderWhere } from '@/components/status'
+import { KitchenBadge, OrderStatusBadge, PaymentBadge, methodLabel, orderWhere } from '@/components/status'
 import { ReasonDialog } from '@/components/ReasonDialog'
 import { PaymentDialog, openReceipt } from './PaymentDialog'
 import { DiscountDialog } from './DiscountDialog'
@@ -105,8 +105,8 @@ export function OrderPanel({ orderId, onAddItems, onClosed }: { orderId: string;
         {o.payments && o.payments.length > 0 && (
           <div className="mt-4">
             <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Payments</h4>
-            {o.payments.map((p) => <Row key={p.id} k={`${titleCase(p.method)} · ${time(p.createdAt)}${p.reference ? ` · ${p.reference}` : ''}`} v={money(p.amount)} />)}
-            {o.refunds?.map((r) => <Row key={r.id} k={`Refund ${titleCase(r.method)} · ${r.reason}`} v={`− ${money(r.amount)}`} />)}
+            {o.payments.map((p) => <Row key={p.id} k={`${methodLabel(p.method)} · ${time(p.createdAt)}${p.reference ? ` · ${p.reference}` : ''}`} v={money(p.amount)} />)}
+            {o.refunds?.map((r) => <Row key={r.id} k={`Refund ${methodLabel(r.method)} · ${r.reason}`} v={`− ${money(r.amount)}`} />)}
           </div>
         )}
         {o.history && (

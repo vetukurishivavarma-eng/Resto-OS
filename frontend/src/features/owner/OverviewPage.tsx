@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDownRight, ArrowUpRight, Info, PackageOpen } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Info } from 'lucide-react'
 import { get } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { money, titleCase } from '@/lib/format'
+import { money } from '@/lib/format'
+import { channelLabel, methodLabel } from '@/components/status'
 import type { Overview } from '@/lib/types'
 import { Card, CardHeader, EmptyState, ErrorState, Skeleton, Stat } from '@/components/ui/misc'
 import { Segmented } from '@/components/ui/form'
@@ -50,13 +51,13 @@ export function OverviewPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={d.trend.map((p) => ({ ...p, label: new Date(p.day + 'T00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' }) }))} margin={{ left: 8, right: 16, top: 8 }}>
                   <defs>
-                    <linearGradient id="sales" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2F6B4F" stopOpacity={0.18} /><stop offset="1" stopColor="#2F6B4F" stopOpacity={0} /></linearGradient>
+                    <linearGradient id="sales" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#E2A11B" stopOpacity={0.35} /><stop offset="1" stopColor="#E2A11B" stopOpacity={0} /></linearGradient>
                   </defs>
-                  <CartesianGrid vertical={false} stroke="#E6E1D7" />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#8A867C' }} />
-                  <YAxis tickLine={false} axisLine={false} width={64} tick={{ fontSize: 12, fill: '#8A867C' }} tickFormatter={(v) => (v >= 1000 ? `₹${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `₹${v}`)} />
-                  <Tooltip cursor={{ stroke: '#D5CFC2' }} contentStyle={{ borderRadius: 10, border: '1px solid #E6E1D7', fontSize: 13 }} formatter={(v) => [money(Number(v)), 'Sales']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.orders ?? 0} bills`} />
-                  <Area type="monotone" dataKey="sales" stroke="#2F6B4F" strokeWidth={2} fill="url(#sales)" dot={{ r: 3, fill: '#2F6B4F' }} />
+                  <CartesianGrid vertical={false} stroke="#DCD3C2" strokeDasharray="2 4" />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#847B6C', fontFamily: 'JetBrains Mono Variable' }} />
+                  <YAxis tickLine={false} axisLine={false} width={64} tick={{ fontSize: 11, fill: '#847B6C', fontFamily: 'JetBrains Mono Variable' }} tickFormatter={(v) => (v >= 1000 ? `₹${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `₹${v}`)} />
+                  <Tooltip cursor={{ stroke: '#1B1915', strokeDasharray: '3 3' }} contentStyle={{ borderRadius: 4, border: '1px solid #1B1915', background: '#FBF8F2', fontSize: 13 }} formatter={(v) => [money(Number(v)), 'Sales']} labelFormatter={(l, p) => `${l} · ${p?.[0]?.payload?.orders ?? 0} bills`} />
+                  <Area type="monotone" dataKey="sales" stroke="#1B1915" strokeWidth={2} fill="url(#sales)" dot={{ r: 3, fill: '#1B1915' }} />
                 </AreaChart>
               </ResponsiveContainer>
             )}
@@ -89,7 +90,7 @@ export function OverviewPage() {
                 const total = d.paymentMix.reduce((s, x) => s + x.amount, 0)
                 return (
                   <li key={m.method} className="flex items-center gap-3">
-                    <span className="w-12 font-medium">{m.method === 'UPI' ? 'UPI' : titleCase(m.method)}</span>
+                    <span className="w-24 shrink-0 font-medium">{methodLabel(m.method)}</span>
                     <div className="h-2 flex-1 rounded-full bg-ink/5"><div className="h-full rounded-full bg-brand" style={{ width: `${(m.amount / total) * 100}%` }} /></div>
                     <span className="num w-24 text-right">{money(m.amount)}</span>
                   </li>
@@ -111,12 +112,24 @@ export function OverviewPage() {
         )}
 
         <Card className={cn(!multi && 'lg:col-span-2')}>
-          <CardHeader title="Food cost, wastage and stock" description="Not tracked yet" />
-          <div className="flex gap-3 px-5 pb-5 text-sm text-ink-2">
-            <PackageOpen className="size-5 shrink-0 text-ink-3" />
-            <p>Estimated food cost, gross contribution, wastage and low-stock alerts need recipes and inventory, which arrive in the next phase. Until then, only sales figures are shown, and we don't estimate profit.</p>
-          </div>
-          <p className="flex items-center gap-1.5 border-t border-line px-5 py-2.5 text-xs text-ink-3"><Info className="size-3.5" />Revenue here is sales incl. GST, not profit.</p>
+          <CardHeader title="Where orders came from" description="Today. Commission at the % set for each outlet in Settings." />
+          {!d ? <Skeleton className="mx-5 mb-5 h-20" /> : d.channels.length === 0 ? <EmptyState title="No sales yet today" className="py-8" /> : (
+            <table className="w-full text-sm">
+              <thead><tr className="eyebrow text-left text-ink-3"><th className="px-5 pb-2 font-semibold">Source</th><th className="px-2 pb-2 text-right font-semibold">Bills</th><th className="px-2 pb-2 text-right font-semibold">Sales</th><th className="px-2 pb-2 text-right font-semibold">Commission</th><th className="px-5 pb-2 text-right font-semibold">You keep</th></tr></thead>
+              <tbody className="divide-y divide-dashed divide-line">
+                {d.channels.map((c) => (
+                  <tr key={c.channel}>
+                    <td className="px-5 py-2 font-medium">{c.channel === 'DIRECT' ? 'Counter & tables' : channelLabel(c.channel)}</td>
+                    <td className="num px-2 py-2 text-right">{c.orders}</td>
+                    <td className="num px-2 py-2 text-right">{money(c.sales)}</td>
+                    <td className="num px-2 py-2 text-right text-danger">{c.commission > 0 ? `− ${money(c.commission)}` : '—'}</td>
+                    <td className="num px-5 py-2 text-right font-semibold">{money(c.net)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="flex items-center gap-1.5 border-t border-line px-5 py-2.5 text-xs text-ink-3"><Info className="size-3.5" />Sales incl. GST, not profit. Commission is an estimate; check the platform's payout statement.</p>
         </Card>
       </div>
     </div>

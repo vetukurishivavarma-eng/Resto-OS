@@ -72,12 +72,14 @@ function OutletForm({ outlet, onSave, saving }: { outlet?: Outlet; onSave: (o: P
         <Field label="Opens at" optional>{(id) => <Input id={id} type="time" value={f.opensAt?.slice(0, 5) ?? ''} onChange={set('opensAt')} />}</Field>
         <Field label="Closes at" optional>{(id) => <Input id={id} type="time" value={f.closesAt?.slice(0, 5) ?? ''} onChange={set('closesAt')} />}</Field>
         <Field label="Service charge on dine-in (%)" hint="0 to turn off. Shown as a separate line.">{(id) => <Input id={id} inputMode="decimal" value={String(f.serviceChargePct ?? 0)} onChange={(e) => setF({ ...f, serviceChargePct: e.target.value as unknown as number })} />}</Field>
+        <Field label="Swiggy commission (%)" hint="Your contract rate. Used to estimate what you keep.">{(id) => <Input id={id} inputMode="decimal" value={String(f.swiggyCommissionPct ?? 0)} onChange={(e) => setF({ ...f, swiggyCommissionPct: e.target.value as unknown as number })} />}</Field>
+        <Field label="Zomato commission (%)" hint="Your contract rate. Used to estimate what you keep.">{(id) => <Input id={id} inputMode="decimal" value={String(f.zomatoCommissionPct ?? 0)} onChange={(e) => setF({ ...f, zomatoCommissionPct: e.target.value as unknown as number })} />}</Field>
         <div className="flex items-end pb-2"><Switch checked={!!f.roundOff} onChange={(v) => setF({ ...f, roundOff: v })} label="Round bills to the nearest rupee" /></div>
         <Field label="Receipt header" optional className="sm:col-span-2">{(id) => <Input id={id} value={f.receiptHeader ?? ''} onChange={set('receiptHeader')} placeholder="e.g. Pure veg · Since 1998" />}</Field>
         <Field label="Receipt footer" optional className="sm:col-span-2">{(id) => <Textarea id={id} rows={2} className="min-h-12" value={f.receiptFooter ?? ''} onChange={set('receiptFooter')} />}</Field>
       </div>
       <div className="flex justify-end border-t border-line bg-subtle px-5 py-3">
-        <Button variant="primary" loading={saving} disabled={!f.name?.trim()} onClick={() => onSave({ ...f, serviceChargePct: Number(f.serviceChargePct) || 0, stateCode: f.stateCode || undefined, gstin: f.gstin || undefined, opensAt: f.opensAt || undefined, closesAt: f.closesAt || undefined })}>Save outlet</Button>
+        <Button variant="primary" loading={saving} disabled={!f.name?.trim()} onClick={() => onSave({ ...f, serviceChargePct: Number(f.serviceChargePct) || 0, swiggyCommissionPct: Number(f.swiggyCommissionPct) || 0, zomatoCommissionPct: Number(f.zomatoCommissionPct) || 0, stateCode: f.stateCode || undefined, gstin: f.gstin || undefined, opensAt: f.opensAt || undefined, closesAt: f.closesAt || undefined })}>Save outlet</Button>
       </div>
     </>
   )

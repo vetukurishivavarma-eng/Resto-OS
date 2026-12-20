@@ -80,7 +80,8 @@ public class SetupController {
                             @Size(max = 20) String phone, @Pattern(regexp = GSTIN, message = "GSTIN looks wrong") String gstin,
                             LocalTime opensAt, LocalTime closesAt, @DecimalMin("0") @DecimalMax("20") BigDecimal serviceChargePct, Boolean roundOff,
                             @Pattern(regexp = "^[A-Z0-9]{1,8}$", message = "1-8 capital letters or digits") String invoicePrefix,
-                            @Size(max = 400) String receiptHeader, @Size(max = 400) String receiptFooter, Boolean active) {}
+                            @Size(max = 400) String receiptHeader, @Size(max = 400) String receiptFooter, Boolean active,
+                            @DecimalMin("0") @DecimalMax("60") BigDecimal swiggyCommissionPct, @DecimalMin("0") @DecimalMax("60") BigDecimal zomatoCommissionPct) {}
 
     @GetMapping("/outlets")
     public List<Outlet> outlets() {
@@ -126,6 +127,8 @@ public class SetupController {
         o.receiptHeader = blank(r.receiptHeader());
         if (r.receiptFooter() != null) o.receiptFooter = blank(r.receiptFooter());
         if (r.active() != null) o.active = r.active();
+        if (r.swiggyCommissionPct() != null) o.swiggyCommissionPct = r.swiggyCommissionPct();
+        if (r.zomatoCommissionPct() != null) o.zomatoCommissionPct = r.zomatoCommissionPct();
     }
 
     // ---------- taxes ----------

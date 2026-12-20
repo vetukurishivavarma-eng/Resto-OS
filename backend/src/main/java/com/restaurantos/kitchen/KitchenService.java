@@ -39,7 +39,8 @@ public class KitchenService {
 
     public record TicketView(UUID id, long kotNo, Station station, KitchenTicket.Status status, boolean priority, Instant createdAt,
                              Instant acceptedAt, Instant startedAt, Instant readyAt, UUID orderId, long orderNo, String orderType,
-                             String tableLabel, String orderNotes, String customerName, List<LineView> items) {}
+                             String tableLabel, String orderNotes, String customerName, List<LineView> items,
+                             String channel, String platformOrderRef) {}
 
     @Transactional(readOnly = true)
     public List<TicketView> board(Ctx ctx, Station station) {
@@ -55,7 +56,8 @@ public class KitchenService {
             Order o = orderBy.get(t.orderId);
             return new TicketView(t.id, t.kotNo, t.station, t.status, t.priority, t.createdAt, t.acceptedAt, t.startedAt, t.readyAt,
                     o.id, o.orderNo, o.orderType.name(), labels.get(o.tableId), o.notes, o.customerName,
-                    itemsBy.getOrDefault(t.id, List.of()).stream().map(i -> new LineView(i.name, i.quantity, i.notes, i.cancelled)).toList());
+                    itemsBy.getOrDefault(t.id, List.of()).stream().map(i -> new LineView(i.name, i.quantity, i.notes, i.cancelled)).toList(),
+                    o.channel.name(), o.platformOrderRef);
         }).toList();
     }
 
