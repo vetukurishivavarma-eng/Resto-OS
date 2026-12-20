@@ -74,12 +74,21 @@ function OutletForm({ outlet, onSave, saving }: { outlet?: Outlet; onSave: (o: P
         <Field label="Service charge on dine-in (%)" hint="0 to turn off. Shown as a separate line.">{(id) => <Input id={id} inputMode="decimal" value={String(f.serviceChargePct ?? 0)} onChange={(e) => setF({ ...f, serviceChargePct: e.target.value as unknown as number })} />}</Field>
         <Field label="Swiggy commission (%)" hint="Your contract rate. Used to estimate what you keep.">{(id) => <Input id={id} inputMode="decimal" value={String(f.swiggyCommissionPct ?? 0)} onChange={(e) => setF({ ...f, swiggyCommissionPct: e.target.value as unknown as number })} />}</Field>
         <Field label="Zomato commission (%)" hint="Your contract rate. Used to estimate what you keep.">{(id) => <Input id={id} inputMode="decimal" value={String(f.zomatoCommissionPct ?? 0)} onChange={(e) => setF({ ...f, zomatoCommissionPct: e.target.value as unknown as number })} />}</Field>
+        <div className="sm:col-span-2 rounded-md border border-dashed border-line-strong p-4">
+          <p className="eyebrow text-ink-2">Live floor targets (minutes)</p>
+          <p className="mt-1 text-xs text-ink-3">Past these, a table turns red on the floor map with frustrated guests, and shows in "Kept waiting too long".</p>
+          <div className="mt-3 grid grid-cols-2 items-end gap-3 md:grid-cols-5">
+            {([['waitCallMin', 'Answer a waiter call', 2], ['waitOrderMin', 'Take the order', 2], ['waitFoodMin', 'Food out of kitchen', 20], ['waitServeMin', 'Serve ready food', 2], ['waitBillMin', 'Bring the bill', 5]] as const).map(([k, label, def]) => (
+              <Field key={k} label={label}>{(id) => <Input id={id} className="num" inputMode="numeric" value={String(f[k] ?? def)} onChange={(e) => setF({ ...f, [k]: e.target.value.replace(/\D/g, '') as unknown as number })} />}</Field>
+            ))}
+          </div>
+        </div>
         <div className="flex items-end pb-2"><Switch checked={!!f.roundOff} onChange={(v) => setF({ ...f, roundOff: v })} label="Round bills to the nearest rupee" /></div>
         <Field label="Receipt header" optional className="sm:col-span-2">{(id) => <Input id={id} value={f.receiptHeader ?? ''} onChange={set('receiptHeader')} placeholder="e.g. Pure veg · Since 1998" />}</Field>
         <Field label="Receipt footer" optional className="sm:col-span-2">{(id) => <Textarea id={id} rows={2} className="min-h-12" value={f.receiptFooter ?? ''} onChange={set('receiptFooter')} />}</Field>
       </div>
       <div className="flex justify-end border-t border-line bg-subtle px-5 py-3">
-        <Button variant="primary" loading={saving} disabled={!f.name?.trim()} onClick={() => onSave({ ...f, serviceChargePct: Number(f.serviceChargePct) || 0, swiggyCommissionPct: Number(f.swiggyCommissionPct) || 0, zomatoCommissionPct: Number(f.zomatoCommissionPct) || 0, stateCode: f.stateCode || undefined, gstin: f.gstin || undefined, opensAt: f.opensAt || undefined, closesAt: f.closesAt || undefined })}>Save outlet</Button>
+        <Button variant="primary" loading={saving} disabled={!f.name?.trim()} onClick={() => onSave({ ...f, serviceChargePct: Number(f.serviceChargePct) || 0, swiggyCommissionPct: Number(f.swiggyCommissionPct) || 0, zomatoCommissionPct: Number(f.zomatoCommissionPct) || 0, waitCallMin: mins(f.waitCallMin, 2), waitOrderMin: mins(f.waitOrderMin, 2), waitFoodMin: mins(f.waitFoodMin, 20), waitServeMin: mins(f.waitServeMin, 2), waitBillMin: mins(f.waitBillMin, 5), stateCode: f.stateCode || undefined, gstin: f.gstin || undefined, opensAt: f.opensAt || undefined, closesAt: f.closesAt || undefined })}>Save outlet</Button>
       </div>
     </>
   )
@@ -187,3 +196,6 @@ function Taxes() {
     </div>
   )
 }
+
+/** Minutes field → 1..120, falling back to the default when empty. */
+const mins = (v: unknown, def: number) => Math.min(120, Math.max(1, Number(v) || def))

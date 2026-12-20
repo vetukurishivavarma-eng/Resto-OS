@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { money } from '@/lib/format'
 import { chime } from '@/lib/chime'
-import type { Area, CallReason, FloorTable, TableCall, WaitKind } from '@/lib/types'
+import { useCurrentOutlet } from '@/lib/queries'
+import type { Area, CallReason, FloorTable, Outlet, TableCall, WaitKind } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-/** A waiter should reach a calling table within this many seconds. */
-export const CALL_LIMIT_S = 120
 
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(Date.now)
@@ -13,19 +12,22 @@ export function useNow(ms = 1000) {
   return now
 }
 
-/**
- * How long a seated table may wait for each thing before it shows as late.
- * ponytail: fixed here; move to outlet settings if restaurants want their own targets.
- */
-export const WAIT_LIMIT_S: Record<WaitKind, number> = { ORDER: 120, SERVE: 120, BILL: 300, FOOD: 20 * 60 }
+/** Seconds a table may wait before it shows as late: CALL = a guest's waiter call, the rest = what a seated table waits on. */
+export type Limits = Record<'CALL' | WaitKind, number>
+export const limitsFor = (o?: Outlet): Limits => ({
+  CALL: (o?.waitCallMin ?? 2) * 60, ORDER: (o?.waitOrderMin ?? 2) * 60, FOOD: (o?.waitFoodMin ?? 20) * 60,
+  SERVE: (o?.waitServeMin ?? 2) * 60, BILL: (o?.waitBillMin ?? 5) * 60,
+})
+/** The current outlet's targets, set in Settings. */
+export const useLimits = () => limitsFor(useCurrentOutlet())
 export const waitLabel = (k: WaitKind) => ({ ORDER: 'Waiting to order', FOOD: 'Waiting for food', SERVE: 'Food ready, not served', BILL: 'Waiting for the bill' })[k]
 const waitTag = (k: WaitKind) => ({ ORDER: 'ORDER', FOOD: 'FOOD', SERVE: 'SERVE', BILL: 'BILL' })[k]
 
 /** What a seated table is waiting on, for how long, and whether that's over the limit. */
-export function tableWait(t: FloorTable, now: number) {
+export function tableWait(t: FloorTable, now: number, limits: Limits) {
   if (!t.waitingFor || !t.waitingSince) return null
   const seconds = Math.max(0, (now - new Date(t.waitingSince).getTime()) / 1000)
-  const limit = WAIT_LIMIT_S[t.waitingFor]
+  const limit = limits[t.waitingFor]
   return { kind: t.waitingFor, seconds, limit, late: seconds > limit }
 }
 
@@ -55,6 +57,7 @@ interface MapProps {
   calls: TableCall[]
   now: number
   onTap: (t: FloorTable, call?: TableCall) => void
+  limits: Limits
   /** tableId -> time a waiter arrived, for the short "reached" burst */
   arrived?: Record<string, number>
   selected?: string
@@ -62,7 +65,7 @@ interface MapProps {
 }
 
 /** Live top-down floor: every table with its chairs, seated guests, and any guest waiting for a waiter. */
-export function FloorMap({ tables, areas, calls, now, onTap, arrived = {}, selected, className }: MapProps) {
+export function FloorMap({ tables, areas, calls, now, onTap, limits, arrived = {}, selected, className }: MapProps) {
   const open = new Map(calls.filter((c) => !c.arrivedAt).map((c) => [c.tableId, c]))
   const rooms = [...areas].sort((a, b) => a.sortOrder - b.sortOrder).map((a) => ({ id: a.id, name: a.name, tables: tables.filter((t) => t.areaId === a.id) }))
   const loose = tables.filter((t) => !t.areaId || !areas.some((a) => a.id === t.areaId))
@@ -84,7 +87,7 @@ export function FloorMap({ tables, areas, calls, now, onTap, arrived = {}, selec
                 <button key={t.id} onClick={() => onTap(t, open.get(t.id))} aria-label={`Table ${t.label}`}
                   className={cn('drop-in rounded-md outline-offset-0 transition-colors', selected === t.id && 'bg-ink/[0.07]')}
                   style={{ animationDelay: `${n++ * 35}ms` }}>
-                  <TableGlyph t={t} call={open.get(t.id)} now={now} arrivedAt={arrived[t.id]} />
+                  <TableGlyph t={t} call={open.get(t.id)} now={now} arrivedAt={arrived[t.id]} limits={limits} />
                 </button>
               ))}
             </div>
@@ -107,14 +110,14 @@ export function FloorLegend({ className }: { className?: string }) {
   )
 }
 
-function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCall; now: number; arrivedAt?: number }) {
+function TableGlyph({ t, call, now, arrivedAt, limits }: { t: FloorTable; call?: TableCall; now: number; arrivedAt?: number; limits: Limits }) {
   const wide = t.seats > 4
   const W = wide ? 200 : 150, H = 150, cx = W / 2, cy = 82
   const round = t.seats <= 2
   const hw = round ? 30 : wide ? (W - 84) / 2 : 38, hh = round ? 30 : 36
   const waited = call ? waitedS(call, now) : 0
-  const wait = call ? null : tableWait(t, now)
-  const late = (!!call && waited > CALL_LIMIT_S) || !!wait?.late
+  const wait = call ? null : tableWait(t, now, limits)
+  const late = (!!call && waited > limits.CALL) || !!wait?.late
   const justArrived = arrivedAt && now - arrivedAt < 1800
   const guests = t.state === 'FREE' ? (call ? Math.min(2, t.seats) : 0) : Math.min(t.guests ?? Math.max(1, Math.ceil(t.seats / 2)), t.seats)
   const fill = t.state === 'FREE' ? '#FBF8F2' : t.state === 'READY_TO_SERVE' ? OK : t.state === 'BILL_REQUESTED' ? INFO : INK
@@ -125,7 +128,7 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
     return { a, x: cx + Math.cos(a) * (hw + 20), y: cy + Math.sin(a) * (hh + 20), gx: cx + Math.cos(a) * (hw + 24), gy: cy + Math.sin(a) * (hh + 24) }
   })
   const arcR = Math.max(hw, hh) + 40
-  const left = Math.max(0, 1 - waited / CALL_LIMIT_S)
+  const left = Math.max(0, 1 - waited / limits.CALL)
   const seatedMin = t.since ? Math.max(0, Math.floor((now - new Date(t.since).getTime()) / 60000)) : 0
 
   return (
@@ -194,7 +197,7 @@ function TableGlyph({ t, call, now, arrivedAt }: { t: FloorTable; call?: TableCa
         <g style={{ ...fillBox, animation: 'pop .35s ease-out both' }}>
           <rect x={cx - 44} y={0} width={88} height={20} rx={3} fill={tone} />
           <text x={cx} y={14} textAnchor="middle" fontSize={11} fontWeight={800} fill={late ? '#fff' : INK} fontFamily="JetBrains Mono Variable, monospace">
-            {late ? `+${clock(waited - CALL_LIMIT_S)} LATE` : `${call.reason === 'BILL' ? 'BILL' : call.reason === 'ORDER' ? 'ORDER' : 'HELP'} ${clock(CALL_LIMIT_S - waited)}`}
+            {late ? `+${clock(waited - limits.CALL)} LATE` : `${call.reason === 'BILL' ? 'BILL' : call.reason === 'ORDER' ? 'ORDER' : 'HELP'} ${clock(limits.CALL - waited)}`}
           </text>
         </g>
       )}

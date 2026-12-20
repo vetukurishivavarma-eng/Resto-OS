@@ -9,7 +9,7 @@ import { useAreas, useCalls, useFloor } from '@/lib/queries'
 import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Card, ErrorState } from '@/components/ui/misc'
-import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, tableWait, useCallChime, useNow, waitLabel, waitedS } from '@/components/floor/FloorMap'
+import { useLimits, FloorLegend, FloorMap, clock, reasonLabel, tableWait, useCallChime, useNow, waitLabel, waitedS } from '@/components/floor/FloorMap'
 
 /** Owner's live view of the dining room: who is seated, who is waiting for a waiter, and how fast staff respond. */
 export function FloorPage() {
@@ -17,6 +17,7 @@ export function FloorPage() {
   const calls = useCalls()
   const areas = useAreas()
   const now = useNow()
+  const limits = useLimits()
   const qc = useQueryClient()
   const [sound, setSound] = useState(true)
   const [selected, setSelected] = useState<string>()
@@ -35,25 +36,25 @@ export function FloorPage() {
 
   const all = calls.data ?? []
   const open = all.filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const lateNow = open.filter((c) => waitedS(c, now) > CALL_LIMIT_S).length
+  const lateNow = open.filter((c) => waitedS(c, now) > limits.CALL).length
   const done = all.filter((c) => c.responseSeconds != null)
   const avg = done.length ? done.reduce((s, c) => s + c.responseSeconds!, 0) / done.length : null
-  const onTime = done.length ? Math.round((done.filter((c) => c.responseSeconds! <= CALL_LIMIT_S).length / done.length) * 100) : null
+  const onTime = done.length ? Math.round((done.filter((c) => c.responseSeconds! <= limits.CALL).length / done.length) * 100) : null
   const tables = floor.data ?? []
   const seated = tables.filter((t) => t.state !== 'FREE')
   const guests = seated.reduce((s, t) => s + (t.guests ?? 0), 0)
   const sel = tables.find((t) => t.id === selected)
-  const lateTables = tables.map((t) => ({ t, w: tableWait(t, now) })).filter((x) => x.w?.late).sort((a, b) => b.w!.seconds - a.w!.seconds)
+  const lateTables = tables.map((t) => ({ t, w: tableWait(t, now, limits) })).filter((x) => x.w?.late).sort((a, b) => b.w!.seconds - a.w!.seconds)
 
   if (floor.error) return <ErrorState error={floor.error} onRetry={() => floor.refetch()} />
 
   return (
     <div className="space-y-5">
       <div className="stagger grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Tile label="Waiting for a waiter" value={open.length} tone={open.length ? (lateNow ? 'danger' : 'accent') : undefined} sub={lateNow ? `${lateNow} over 2 min` : open.length ? 'within 2 min' : 'nobody waiting'} />
+        <Tile label="Waiting for a waiter" value={open.length} tone={open.length ? (lateNow ? 'danger' : 'accent') : undefined} sub={lateNow ? `${lateNow} over ${limits.CALL / 60} min` : open.length ? `within ${limits.CALL / 60} min` : 'nobody waiting'} />
         <Tile label="Tables kept waiting" value={lateTables.length} tone={lateTables.length ? 'danger' : undefined} sub={lateTables.length ? `longest ${Math.floor(lateTables[0].w!.seconds / 60)} min` : `${seated.length}/${tables.length} seated, all fine`} />
         <Tile label="Avg response today" value={avg == null ? '—' : clock(avg)} sub={`${done.length} call${done.length === 1 ? '' : 's'} answered`} />
-        <Tile label="Answered in 2 min" value={onTime == null ? '—' : `${onTime}%`} tone={onTime != null && onTime < 80 ? 'danger' : undefined} sub="target 100%" />
+        <Tile label={`Answered in ${limits.CALL / 60} min`} value={onTime == null ? '—' : `${onTime}%`} tone={onTime != null && onTime < 80 ? 'danger' : undefined} sub="target 100%" />
         <Tile label="Running bills" value={money(seated.reduce((s, t) => s + (t.total ?? 0), 0))} sub={`${seated.length} tables · ${guests} guests`} />
       </div>
 
@@ -66,10 +67,10 @@ export function FloorPage() {
             </button>
           </div>
           {floor.isLoading || !areas.data ? <MapLoading /> : (
-            <FloorMap tables={tables} areas={areas.data} calls={all} now={now} arrived={arrived} selected={selected}
+            <FloorMap limits={limits} tables={tables} areas={areas.data} calls={all} now={now} arrived={arrived} selected={selected}
               onTap={(t, call) => (call ? arrive.mutate(t) : setSelected(t.id === selected ? undefined : t.id))} />
           )}
-          <p className="text-xs text-ink-3">Guests call from the QR code on their table. The waiter taps the middle of the table when they reach it; that stops the clock.</p>
+          <p className="text-xs text-ink-3">Guests call from the QR code on their table. The waiter taps the middle of the table when they reach it; that stops the clock. Targets are set per outlet in Settings.</p>
         </div>
 
         <div className="space-y-4">
@@ -85,7 +86,7 @@ export function FloorPage() {
                   <Row k="Guests" v={String(sel.guests ?? '—')} />
                   <Row k="Seated for" v={sel.since ? `${Math.floor((now - new Date(sel.since).getTime()) / 60000)} min` : '—'} />
                   <Row k="Bill so far" v={money(sel.total)} />
-                  {tableWait(sel, now) && <Row k={waitLabel(tableWait(sel, now)!.kind)} v={`${Math.floor(tableWait(sel, now)!.seconds / 60)} min`} />}
+                  {tableWait(sel, now, limits) && <Row k={waitLabel(tableWait(sel, now, limits)!.kind)} v={`${Math.floor(tableWait(sel, now, limits)!.seconds / 60)} min`} />}
                   {sel.readyTickets > 0 && <p className="flex items-center gap-1.5 pt-1 font-semibold text-ok"><HandPlatter className="size-4" />Food ready to serve</p>}
                 </dl>
               )}
@@ -115,7 +116,7 @@ export function FloorPage() {
             </div>
             {all.length === 0 ? <p className="px-4 py-8 text-center text-sm text-ink-3">No calls yet today.</p> : (
               <ul className="max-h-[520px] divide-y divide-dashed divide-line overflow-y-auto">
-                {[...open, ...all.filter((c) => c.arrivedAt)].slice(0, 40).map((c) => <CallRow key={c.id} c={c} now={now} />)}
+                {[...open, ...all.filter((c) => c.arrivedAt)].slice(0, 40).map((c) => <CallRow key={c.id} c={c} now={now} limit={limits.CALL} />)}
               </ul>
             )}
           </Card>
@@ -125,10 +126,10 @@ export function FloorPage() {
   )
 }
 
-function CallRow({ c, now }: { c: TableCall; now: number }) {
+function CallRow({ c, now, limit }: { c: TableCall; now: number; limit: number }) {
   const waiting = !c.arrivedAt
   const w = waiting ? waitedS(c, now) : c.responseSeconds ?? 0
-  const late = w > CALL_LIMIT_S
+  const late = w > limit
   return (
     <li className={cn('ticker-in flex items-center gap-3 px-4 py-2.5 text-sm', waiting && (late ? 'bg-danger-50' : 'bg-brand-50'))}>
       <span className={cn('num flex size-9 shrink-0 items-center justify-center rounded-sm text-xs font-bold', waiting ? (late ? 'bg-danger text-white' : 'bg-accent text-ink') : 'bg-ink/5 text-ink-2')}>{c.tableLabel}</span>
@@ -137,7 +138,7 @@ function CallRow({ c, now }: { c: TableCall; now: number }) {
         <p className="truncate text-xs text-ink-3">{waiting ? `called ${time(c.createdAt)}` : `${c.arrivedBy ?? 'Staff'} reached at ${time(c.arrivedAt!)}`}</p>
       </div>
       <span className={cn('num text-right text-xs font-bold', late ? 'text-danger' : waiting ? 'text-ink' : 'text-ok')}>
-        {waiting ? (late ? `+${clock(w - CALL_LIMIT_S)}` : clock(CALL_LIMIT_S - w)) : <span className="inline-flex items-center gap-1">{!late && <Check className="size-3.5" />}{clock(w)}</span>}
+        {waiting ? (late ? `+${clock(w - limit)}` : clock(limit - w)) : <span className="inline-flex items-center gap-1">{!late && <Check className="size-3.5" />}{clock(w)}</span>}
       </span>
     </li>
   )

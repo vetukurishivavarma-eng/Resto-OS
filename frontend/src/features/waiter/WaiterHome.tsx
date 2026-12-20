@@ -9,7 +9,7 @@ import type { FloorTable, TableCall } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { EmptyState, ErrorState } from '@/components/ui/misc'
 import { OfflineBanner, OutletPicker, StaffBar } from '@/components/Shell'
-import { CALL_LIMIT_S, FloorLegend, FloorMap, clock, reasonLabel, tableWait, useCallChime, useNow, waitLabel, waitedS } from '@/components/floor/FloorMap'
+import { useLimits, FloorLegend, FloorMap, clock, reasonLabel, tableWait, useCallChime, useNow, waitLabel, waitedS } from '@/components/floor/FloorMap'
 
 /**
  * Waiter's floor map. A table with a guest calling glows with a 2-minute countdown; tap the middle of
@@ -20,6 +20,7 @@ export function WaiterHome() {
   const calls = useCalls()
   const areas = useAreas()
   const now = useNow()
+  const limits = useLimits()
   const nav = useNavigate()
   const qc = useQueryClient()
   const [arrived, setArrived] = useState<Record<string, number>>({})
@@ -38,7 +39,7 @@ export function WaiterHome() {
 
   const open = (calls.data ?? []).filter((c) => !c.arrivedAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const tables = floor.data ?? []
-  const lateIds = new Set(tables.filter((t) => tableWait(t, now)?.late).map((t) => t.id))
+  const lateIds = new Set(tables.filter((t) => tableWait(t, now, limits)?.late).map((t) => t.id))
   const attention = tables.filter((t) => t.state === 'READY_TO_SERVE' || t.state === 'BILL_REQUESTED' || lateIds.has(t.id))
 
   return (
@@ -48,7 +49,7 @@ export function WaiterHome() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-3 p-3 sm:p-4">
           {open.map((c) => {
-            const w = waitedS(c, now), late = w > CALL_LIMIT_S
+            const w = waitedS(c, now), late = w > limits.CALL
             const t = tables.find((x) => x.id === c.tableId)
             return (
               <button key={c.id} onClick={() => t && arrive.mutate(t)} className={cn('ticker-in flex w-full items-center gap-3 rounded-md px-4 py-3 text-left', late ? 'bg-danger text-white' : 'bg-accent text-ink')}>
@@ -57,14 +58,14 @@ export function WaiterHome() {
                   <span className="block font-bold">{reasonLabel(c.reason)}</span>
                   <span className="block text-xs opacity-80">Tap here or the table when you reach it</span>
                 </span>
-                <span className="num text-xl font-extrabold">{late ? `+${clock(w - CALL_LIMIT_S)}` : clock(CALL_LIMIT_S - w)}</span>
+                <span className="num text-xl font-extrabold">{late ? `+${clock(w - limits.CALL)}` : clock(limits.CALL - w)}</span>
               </button>
             )
           })}
           {attention.map((t) => (
             <Link key={t.id} to={`/waiter/table/${t.id}`} className={cn('flex items-center gap-3 rounded-md border px-4 py-2.5', lateIds.has(t.id) ? 'border-danger bg-danger-50 text-danger' : t.state === 'READY_TO_SERVE' ? 'border-ok/40 bg-ok-50 text-ok' : 'border-info/30 bg-info-50 text-info')}>
               {t.state === 'READY_TO_SERVE' ? <HandPlatter className="size-5" /> : <Receipt className="size-5" />}
-              <span className="flex-1 text-[15px] font-semibold">Table {t.label}: {lateIds.has(t.id) ? `${waitLabel(tableWait(t, now)!.kind).toLowerCase()} for ${Math.floor(tableWait(t, now)!.seconds / 60)} min` : t.state === 'READY_TO_SERVE' ? 'food is ready to serve' : 'bill requested'}</span>
+              <span className="flex-1 text-[15px] font-semibold">Table {t.label}: {lateIds.has(t.id) ? `${waitLabel(tableWait(t, now, limits)!.kind).toLowerCase()} for ${Math.floor(tableWait(t, now, limits)!.seconds / 60)} min` : t.state === 'READY_TO_SERVE' ? 'food is ready to serve' : 'bill requested'}</span>
             </Link>
           ))}
 
@@ -73,7 +74,7 @@ export function WaiterHome() {
           ) : tables.length === 0 ? (
             <EmptyState icon={<Users />} title="No tables yet" body="Ask the owner to add tables in the console." />
           ) : (
-            <FloorMap tables={tables} areas={areas.data} calls={calls.data ?? []} now={now} arrived={arrived}
+            <FloorMap limits={limits} tables={tables} areas={areas.data} calls={calls.data ?? []} now={now} arrived={arrived}
               onTap={(t, call) => (call ? arrive.mutate(t) : nav(`/waiter/table/${t.id}`))} />
           )}
           <FloorLegend className="pt-1" />

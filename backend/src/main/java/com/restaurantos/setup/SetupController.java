@@ -81,7 +81,9 @@ public class SetupController {
                             LocalTime opensAt, LocalTime closesAt, @DecimalMin("0") @DecimalMax("20") BigDecimal serviceChargePct, Boolean roundOff,
                             @Pattern(regexp = "^[A-Z0-9]{1,8}$", message = "1-8 capital letters or digits") String invoicePrefix,
                             @Size(max = 400) String receiptHeader, @Size(max = 400) String receiptFooter, Boolean active,
-                            @DecimalMin("0") @DecimalMax("60") BigDecimal swiggyCommissionPct, @DecimalMin("0") @DecimalMax("60") BigDecimal zomatoCommissionPct) {}
+                            @DecimalMin("0") @DecimalMax("60") BigDecimal swiggyCommissionPct, @DecimalMin("0") @DecimalMax("60") BigDecimal zomatoCommissionPct,
+                            @Min(1) @Max(120) Integer waitCallMin, @Min(1) @Max(120) Integer waitOrderMin, @Min(1) @Max(120) Integer waitFoodMin,
+                            @Min(1) @Max(120) Integer waitServeMin, @Min(1) @Max(120) Integer waitBillMin) {}
 
     @GetMapping("/outlets")
     public List<Outlet> outlets() {
@@ -129,6 +131,11 @@ public class SetupController {
         if (r.active() != null) o.active = r.active();
         if (r.swiggyCommissionPct() != null) o.swiggyCommissionPct = r.swiggyCommissionPct();
         if (r.zomatoCommissionPct() != null) o.zomatoCommissionPct = r.zomatoCommissionPct();
+        if (r.waitCallMin() != null) o.waitCallMin = r.waitCallMin();
+        if (r.waitOrderMin() != null) o.waitOrderMin = r.waitOrderMin();
+        if (r.waitFoodMin() != null) o.waitFoodMin = r.waitFoodMin();
+        if (r.waitServeMin() != null) o.waitServeMin = r.waitServeMin();
+        if (r.waitBillMin() != null) o.waitBillMin = r.waitBillMin();
     }
 
     // ---------- taxes ----------
